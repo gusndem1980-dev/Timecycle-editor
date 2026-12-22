@@ -85,6 +85,8 @@ fun BatchEditSheet(
     ) -> Unit,
     onExecuteMacro: (macroId: String) -> Unit,
     onDismiss: () -> Unit,
+    workspaceFileNames: List<String> = emptyList(),
+    workspaceMode: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var scope by remember {
@@ -92,7 +94,7 @@ fun BatchEditSheet(
             when {
                 selectedCount > 0 -> BatchTargetScope.SELECTED
                 filteredCount > 0 && filteredCount < totalCount -> BatchTargetScope.FILTERED
-                else -> BatchTargetScope.ALL
+                else -> BatchTargetScope.FILTERED
             },
         )
     }
@@ -103,6 +105,8 @@ fun BatchEditSheet(
     var tintG by remember { mutableFloatStateOf(0.92f) }
     var tintB by remember { mutableFloatStateOf(0.82f) }
     var inputError by remember { mutableStateOf<String?>(null) }
+    var pendingMacro by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val hasFiles = !workspaceMode || workspaceFileNames.isNotEmpty()
 
     val targetCount = when (scope) {
         BatchTargetScope.ALL -> totalCount
@@ -145,11 +149,21 @@ fun BatchEditSheet(
                     }
                     Column {
                         Text("Batch Editing & Macro", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                        Text("Semua perubahan dapat di-Undo 1× ketuk", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("Pilih target, operasi, dan slot waktu", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.testTag("batch_sheet_close")) {
                     Icon(Icons.Filled.Close, contentDescription = "Tutup", tint = TextSecondary)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Target File", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(if (workspaceMode) "${workspaceFileNames.size} file XML terpilih di Workspace" else "File aktif",
+                    style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                if (workspaceMode) {
+                    Text(if (hasFiles) workspaceFileNames.joinToString(", ") else "Pilih file di Workspace terlebih dahulu.",
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
 
@@ -179,7 +193,7 @@ fun BatchEditSheet(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onExecuteMacro(id) }
+                                    .clickable(enabled = hasFiles) { pendingMacro = id to label }
                                     .testTag("batch_macro_$id"),
                             ) {
                                 Text(
@@ -339,11 +353,12 @@ fun BatchEditSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Slot Waktu (${selectedSlots.size}/13)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         QuickMaskChip("Semua") { selectedSlots = GtaTimeSlots.ALL_INDICES }
                         QuickMaskChip("Siang") { selectedSlots = GtaTimeSlots.DAY_INDICES }
                         QuickMaskChip("Senja") { selectedSlots = GtaTimeSlots.SUNSET_INDICES }
                         QuickMaskChip("Malam") { selectedSlots = GtaTimeSlots.NIGHT_INDICES }
+                        QuickMaskChip("Kosong") { selectedSlots = emptySet() }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -368,6 +383,16 @@ fun BatchEditSheet(
                 }
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Ringkasan sebelum diterapkan", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                Text("${if (workspaceMode) workspaceFileNames.size else 1} file • $targetCount parameter referensi • ${selectedSlots.size} slot",
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Text("Operasi: ${opType.label}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                if (scope == BatchTargetScope.ALL) Text("Perhatian: semua jenis parameter dapat berubah, bukan hanya pencahayaan.",
+                    style = MaterialTheme.typography.bodySmall, color = CoralAlert)
+                if (workspaceMode) Text("Jumlah parameter aktual dapat berbeda antarfile.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Batal") }
                 Button(
@@ -380,7 +405,7 @@ fun BatchEditSheet(
                         }
                         onExecute(scope, selectedSlots, opType, parsed ?: 1.0, Triple(tintR, tintG, tintB))
                     },
-                    enabled = targetCount > 0 && selectedSlots.isNotEmpty(),
+                    enabled = hasFiles && targetCount > 0 && selectedSlots.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
                     modifier = Modifier.weight(1.6f).testTag("batch_apply_button"),
                 ) {
@@ -388,6 +413,16 @@ fun BatchEditSheet(
                 }
             }
         }
+    }
+    pendingMacro?.let { (id, label) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingMacro = null },
+            title = { Text(label) },
+            text = { Text("Terapkan macro ke ${if (workspaceMode) workspaceFileNames.size else 1} file? " +
+                if (id == "reset_all") "Parameter akan dikembalikan ke nilai asli." else "Macro menggunakan parameter dan slot waktu bawaannya.") },
+            confirmButton = { Button(onClick = { pendingMacro = null; onExecuteMacro(id) }) { Text("Terapkan") } },
+            dismissButton = { OutlinedButton(onClick = { pendingMacro = null }) { Text("Batal") } },
+        )
     }
 }
 
