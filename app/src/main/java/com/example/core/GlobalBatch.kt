@@ -29,9 +29,7 @@ object GlobalBatch {
     private val token = Regex("\\S+")
 
     private fun validate(bytes: ByteArray): String {
-        val clean = XmlTimecycleEngine.stripBom(bytes)
-        val s = clean.toString(Charsets.UTF_8)
-        require(!s.contains("<!DOCTYPE", true) && !s.contains("<!ENTITY", true)) { "DTD tidak diizinkan" }
+        val clean = XmlTimecycleEngine.checkedXmlBytes(bytes)
         return DocumentBuilderFactory.newInstance()
             .apply { isExpandEntityReferences = false }
             .newDocumentBuilder()
@@ -65,9 +63,17 @@ object GlobalBatch {
                         require(total <= 96L * 1024 * 1024) { "ZIP terlalu besar" }
                         b.write(buf, 0, n)
                     }
-                    // Keep unique entries without crashing on harmless duplicate folder entries
-                    if (!out.containsKey(normalizedName)) {
-                        out[normalizedName] = b.toByteArray()
+                    // Reject ambiguous duplicate file paths.
+                    require(!out.containsKey(normalizedName)) { "Entri ZIP duplikat: $normalizedName" }
+                    out[normalizedName] = b.toByteArray()
+                }
+                else {
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = zip.read(buf)
+                        if (n < 0) break
+                        total += n
+                        require(total <= 96L * 1024 * 1024) { "ZIP terlalu besar setelah ekstraksi" }
                     }
                 }
                 zip.closeEntry()
