@@ -36,7 +36,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         } catch (_: Exception) {
         }
         isExpandEntityReferences = false
-    }.newDocumentBuilder().parse(ByteArrayInputStream(stripBom(originalBytes)))
+    }.newDocumentBuilder().parse(ByteArrayInputStream(checkedXmlBytes(originalBytes)))
 
     private val paramList = mutableListOf<MutableParam>()
     private val paramById = LinkedHashMap<String, MutableParam>()
@@ -385,8 +385,14 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
     fun applyEditsAtomic(label: String, edits: List<ParamEdit>): Boolean {
         val effective = edits.filter { it.beforeRaw != it.afterRaw }
         if (effective.isEmpty()) return false
+        require(effective.map { it.paramId }.distinct().size == effective.size) { "Parameter duplikat dalam satu operasi." }
         for (edit in effective) {
-            val mp = paramById[edit.paramId] ?: continue
+            val mp = paramById[edit.paramId] ?: error("Parameter tidak ditemukan: ${edit.paramId}")
+            require(mp.currentRaw == edit.beforeRaw) { "Nilai parameter telah berubah: ${edit.paramId}" }
+            validateValue(mp, edit.afterRaw)
+        }
+        for (edit in effective) {
+            val mp = paramById.getValue(edit.paramId)
             val toks = tokenize(edit.afterRaw)
             mp.currentRaw = edit.afterRaw
             mp.currentTokens = toks
@@ -625,6 +631,14 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
         fun isValidToken(s: String): Boolean {
             return s == ParameterItem.PLACEHOLDER || s.toDoubleOrNull()?.isFinite() == true
+        }
+
+        fun checkedXmlBytes(bytes: ByteArray): ByteArray {
+            val clean = stripBom(bytes)
+            require(clean.none { it == 0.toByte() }) { "XML harus menggunakan encoding UTF-8 tanpa byte NUL." }
+            val source = clean.toString(Charsets.UTF_8)
+            require(!source.contains("<!DOCTYPE", true) && !source.contains("<!ENTITY", true)) { "DTD dan ENTITY tidak diizinkan." }
+            return clean
         }
 
         fun stripBom(bytes: ByteArray): ByteArray {
