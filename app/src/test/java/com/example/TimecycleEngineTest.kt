@@ -5,7 +5,6 @@ import com.example.core.ColorMath
 import com.example.core.GlobalBatch
 import com.example.core.GtaTimeSlots
 import com.example.core.PresetGradingEngine
-import com.example.core.Rpf7Archive
 import com.example.core.TargetFileCatalog
 import com.example.core.TimecycleTemplates
 import com.example.core.XmlTimecycleEngine
@@ -45,32 +44,18 @@ class TimecycleEngineTest {
     }
 
     @Test
-    fun rpf7OpenArchive_roundTripEditCompressedAndPreservesNeighbor() {
-        val nveXml = TimecycleTemplates.all.first { it.id == "nve_style" }.xmlContent.toByteArray(Charsets.UTF_8)
-        val quantXml = TimecycleTemplates.all.first { it.id == "quantv_style" }.xmlContent.toByteArray(Charsets.UTF_8)
-        val neighborBytes = "GTA5_MOD_NEIGHBOR_CONTENT_123456".toByteArray(Charsets.UTF_8)
-        val archiveBytes = Rpf7Archive.buildOpenArchive(
-            listOf(
-                Triple("w_extrasunny.xml", nveXml, true),
-                Triple("timecycle_mods_1.xml", quantXml, false),
-                Triple("readme.txt", neighborBytes, false),
-            ),
-        )
-        val rpf = Rpf7Archive.parse(archiveBytes)
-        assertTrue(rpf.isEditable)
-        val xmlEntry = rpf.fileEntries.first { it.name == "w_extrasunny.xml" }
-        val extracted = rpf.readFileBytes(xmlEntry.entryIndex)
-        assertArrayEquals(nveXml, extracted)
-
-        val editor = XmlTimecycleEngine(extracted)
-        val fog = editor.snapshotParameters().first { it.tagName == "fog_density" }
-        editor.applyBatchOperation(listOf(fog.id), setOf(5), BatchOpType.SET, 0.77)
-        val rebuiltBytes = rpf.replaceFileAndRebuild(xmlEntry.entryIndex, editor.exportBytes())
-        val reparsed = Rpf7Archive.parse(rebuiltBytes)
-        val editedBack = reparsed.readFileBytes(reparsed.fileEntries.first { it.name == "w_extrasunny.xml" }.entryIndex)
-        val verifyEditor = XmlTimecycleEngine(editedBack)
-        assertEquals(0.77, verifyEditor.snapshotParameters().first { it.tagName == "fog_density" }.numericAt(5)!!, 0.01)
-        assertArrayEquals(neighborBytes, reparsed.readFileBytes(reparsed.fileEntries.first { it.name == "readme.txt" }.entryIndex))
+    fun zipRoundTrip_preservesNeighborAndEditedXml() {
+        val xml = TimecycleTemplates.defaultTemplate.xmlContent.toByteArray(Charsets.UTF_8)
+        val neighbor = "GTA5_MOD_NEIGHBOR_CONTENT".toByteArray(Charsets.UTF_8)
+        val engine = XmlTimecycleEngine(xml)
+        val fog = engine.snapshotParameters().first { it.tagName == "fog_density" }
+        engine.applyBatchOperation(listOf(fog.id), setOf(5), BatchOpType.SET, 0.77)
+        val output = java.io.ByteArrayOutputStream()
+        GlobalBatch.write(mapOf("w_extrasunny.xml" to engine.exportBytes(), "readme.txt" to neighbor), output)
+        val restored = GlobalBatch.read(output.toByteArray().inputStream())
+        assertArrayEquals(neighbor, restored.getValue("readme.txt"))
+        val edited = XmlTimecycleEngine(restored.getValue("w_extrasunny.xml"))
+        assertEquals(0.77, edited.snapshotParameters().first { it.tagName == "fog_density" }.numericAt(5)!!, 0.01)
     }
 
     @Test
