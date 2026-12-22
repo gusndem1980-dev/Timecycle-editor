@@ -1,6 +1,5 @@
 package com.example
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -35,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -83,7 +83,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -534,78 +533,69 @@ private fun StudioTopBar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
 ) {
-    val context = LocalContext.current
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "Timecycle Lab",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                )
-                if (state.hasWritableSourceUri) {
-                    val dotColor = when (state.autoSaveStatus) {
-                        AutoSaveStatus.SAVED -> EmeraldLive
-                        AutoSaveStatus.SAVING -> SunsetAmber
-                        AutoSaveStatus.ERROR -> CoralAlert
-                        else -> TextSecondary
-                    }
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                } else if (state.modifiedCount > 0) {
-                    Surface(
-                        color = SunsetAmber.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(6.dp),
-                    ) {
-                        Text(
-                            text = "${state.modifiedCount} EDIT",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                            color = SunsetAmber,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Timecycle Lab",
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onOpenBatch, modifier = Modifier.size(48.dp).testTag("topbar_batch_button")) {
+                Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.cd_batch_edit), tint = PacificCyan)
             }
+            IconButton(onClick = onUndo, enabled = state.canUndo, modifier = Modifier.size(48.dp).testTag("topbar_undo_button")) {
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.cd_undo),
+                    tint = if (state.canUndo) SunsetAmber else TextSecondary.copy(alpha = 0.35f))
+            }
+            IconButton(onClick = onRedo, enabled = state.canRedo, modifier = Modifier.size(48.dp).testTag("topbar_redo_button")) {
+                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.cd_redo),
+                    tint = if (state.canRedo) SunsetAmber else TextSecondary.copy(alpha = 0.35f))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
                 text = "${state.filename} • ${state.totalCount} param",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                 color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { context.startActivity(Intent(context, GlobalBatchActivity::class.java)) },
-                modifier = Modifier.testTag("topbar_zip_button"),
-            ) {
-                Text("ZIP", style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily), color = PacificCyan)
+            if (state.modifiedCount > 0) {
+                Surface(color = SunsetAmber.copy(alpha = 0.16f), shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        text = "${state.modifiedCount} EDIT",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                        color = SunsetAmber,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
-            IconButton(onClick = onOpenBatch, modifier = Modifier.testTag("topbar_batch_button")) {
-                Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.cd_batch_edit), tint = PacificCyan)
-            }
-            IconButton(onClick = onUndo, enabled = state.canUndo, modifier = Modifier.testTag("topbar_undo_button")) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = stringResource(R.string.cd_undo),
-                    tint = if (state.canUndo) SunsetAmber else TextSecondary.copy(alpha = 0.35f),
-                )
-            }
-            IconButton(onClick = onRedo, enabled = state.canRedo, modifier = Modifier.testTag("topbar_redo_button")) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Redo,
-                    contentDescription = stringResource(R.string.cd_redo),
-                    tint = if (state.canRedo) SunsetAmber else TextSecondary.copy(alpha = 0.35f),
-                )
+            if (state.hasWritableSourceUri) {
+                val dotColor = when (state.autoSaveStatus) {
+                    AutoSaveStatus.SAVED -> EmeraldLive
+                    AutoSaveStatus.SAVING -> SunsetAmber
+                    AutoSaveStatus.ERROR -> CoralAlert
+                    else -> TextSecondary
+                }
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             }
         }
     }
