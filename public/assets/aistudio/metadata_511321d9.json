@@ -1,0 +1,6 @@
+{
+  "name": "Timecycle Lab",
+  "description": "Editor timecycle GTA 5 offline dengan RGB color picker, batch editing, visual preview siklus 24 jam, dan workflow CI/CD GitHub Actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

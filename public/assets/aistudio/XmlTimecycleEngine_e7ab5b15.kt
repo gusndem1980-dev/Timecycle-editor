@@ -1,0 +1,647 @@
+package com.example.core
+
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.OutputKeys
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+
+/**
+ * Upgraded GTA V XML Timecycle engine derived from the initial XmlEditor v1.0.
+ *
+ * Preserves:
+ * - Secure XML parsing (disallow doctype, disable entity expansion)
+ * - Support for `timecycle_keyframe_data`, `timecycle_modifier_data`, and `root`
+ * - Strict `P.PPPP` template placeholder preservation
+ * - Exact token counts and finite numeric validation
+ *
+ * Adds:
+ * - Fast indexed maps for O(1) parameter & group lookup
+ * - Automatic RGB triplet detection (`_r`, `_g`, `_b`) and inline 3/4-vector detection
+ * - Atomic batch edits with multi-step Undo / Redo history
+ * - Real-time atmospheric scene sampling across 24h cycle
+ * - Before/After diff summaries & clean XML export
+ */
+class XmlTimecycleEngine(val originalBytes: ByteArray) {
+
+    private data class MutableParam(
+        val id: String,
+        val group: String,
+        val tagName: String,
+        val element: Element,
+        val initialRaw: String,
+        val initialTokens: List<String>,
+        var currentRaw: String,
+        var currentTokens: List<String>,
+        val category: ParameterCategory,
+        val hasPlaceholder: Boolean,
+    )
+
+    private val document: Document = DocumentBuilderFactory.newInstance().apply {
+        try {
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        } catch (_: Exception) {
+            // Ignore on older XML parser implementations
+        }
+        try {
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        } catch (_: Exception) {
+        }
+        isExpandEntityReferences = false
+    }.newDocumentBuilder().parse(ByteArrayInputStream(originalBytes))
+
+    private val paramList = mutableListOf<MutableParam>()
+    private val paramById = LinkedHashMap<String, MutableParam>()
+    private val paramsByGroup = LinkedHashMap<String, MutableList<MutableParam>>()
+    private val undoStack = java.util.ArrayDeque<UndoCommand>()
+    private val redoStack = java.util.ArrayDeque<UndoCommand>()
+
+    private data class ColorLink(
+        val id: String,
+        val baseName: String,
+        val displayLabel: String,
+        val group: String,
+        val category: ParameterCategory,
+        val rId: String,
+        val gId: String,
+        val bId: String,
+        val isInlineVector: Boolean,
+    )
+
+    private val colorLinks = mutableListOf<ColorLink>()
+
+    val rootTagName: String = document.documentElement.tagName
+    val groupNames: List<String>
+
+    init {
+        require(rootTagName in SUPPORTED_ROOTS) {
+            "Root XML tidak didukung: <$rootTagName>. Gunakan timecycle_keyframe_data, timecycle_modifier_data, atau root."
+        }
+
+        val usedIds = HashSet<String>()
+        fun visit(e: Element, path: String) {
+            val childElements = mutableListOf<Element>()
+            val nodes = e.childNodes
+            for (i in 0 until nodes.length) {
+                val n = nodes.item(i)
+                if (n is Element) childElements.add(n)
+            }
+            if (childElements.isEmpty()) {
+                val raw = e.textContent?.trim().orEmpty()
+                if (raw.isNotEmpty()) {
+                    val toks = tokenize(raw)
+                    if (toks.all { isValidToken(it) }) {
+                        val normalized = toks.joinToString(" ")
+                        val baseId = if (path.isEmpty()) e.tagName else "$path::${e.tagName}"
+                        var uniqueId = baseId
+                        var counter = 2
+                        while (!usedIds.add(uniqueId)) {
+                            uniqueId = "$baseId#$counter"
+                            counter++
+                        }
+                        val mp = MutableParam(
+                            id = uniqueId,
+                            group = path.ifEmpty { rootTagName },
+                            tagName = e.tagName,
+                            element = e,
+                            initialRaw = normalized,
+                            initialTokens = toks,
+                            currentRaw = normalized,
+                            currentTokens = toks,
+                            category = ParameterCategory.classify(e.tagName),
+                            hasPlaceholder = toks.any { it == ParameterItem.PLACEHOLDER },
+                        )
+                        paramList.add(mp)
+                        paramById[uniqueId] = mp
+                        paramsByGroup.getOrPut(mp.group) { mutableListOf() }.add(mp)
+                    }
+                }
+            } else {
+                val attrName = if (e.hasAttribute("name")) ": ${e.getAttribute("name")}" else ""
+                val label = e.tagName + attrName
+                val nextPath = if (path.isEmpty()) label else "$path / $label"
+                for (child in childElements) {
+                    visit(child, nextPath)
+                }
+            }
+        }
+
+        visit(document.documentElement, "")
+        require(paramList.isNotEmpty()) {
+            "Tidak ditemukan parameter numerik yang dapat diedit di dalam file XML ini."
+        }
+        groupNames = paramsByGroup.keys.toList()
+        buildColorLinks()
+    }
+
+    private fun buildColorLinks() {
+        val claimedIds = HashSet<String>()
+        for ((group, items) in paramsByGroup) {
+            val byTag = items.associateBy { it.tagName.lowercase() }
+            for (item in items) {
+                if (item.id in claimedIds) continue
+                val low = item.tagName.lowercase()
+                val suffixMatch = when {
+                    low.endsWith("_r") -> low.removeSuffix("_r") to Triple("_r", "_g", "_b")
+                    low.endsWith("_red") -> low.removeSuffix("_red") to Triple("_red", "_green", "_blue")
+                    else -> null
+                }
+                if (suffixMatch != null) {
+                    val (baseLow, suffixes) = suffixMatch
+                    val gItem = byTag[baseLow + suffixes.second]
+                    val bItem = byTag[baseLow + suffixes.third]
+                    if (gItem != null && bItem != null &&
+                        gItem.currentTokens.size == item.currentTokens.size &&
+                        bItem.currentTokens.size == item.currentTokens.size
+                    ) {
+                        val baseOriginal = item.tagName.substring(0, item.tagName.length - suffixes.first.length)
+                        claimedIds.add(item.id)
+                        claimedIds.add(gItem.id)
+                        claimedIds.add(bItem.id)
+                        colorLinks.add(
+                            ColorLink(
+                                id = "rgb:$group::$baseOriginal",
+                                baseName = baseOriginal,
+                                displayLabel = prettifyTag(baseOriginal),
+                                group = group,
+                                category = ParameterCategory.classify(baseOriginal),
+                                rId = item.id,
+                                gId = gItem.id,
+                                bId = bItem.id,
+                                isInlineVector = false,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            // Also detect standalone 3 or 4 component color vectors (common in modifiers)
+            for (item in items) {
+                if (item.id in claimedIds) continue
+                val low = item.tagName.lowercase()
+                val looksLikeColor = "col" in low || "color" in low || "tint" in low || "rgb" in low
+                if (looksLikeColor && (item.currentTokens.size == 3 || item.currentTokens.size == 4)) {
+                    claimedIds.add(item.id)
+                    colorLinks.add(
+                        ColorLink(
+                            id = "vec:${item.id}",
+                            baseName = item.tagName,
+                            displayLabel = prettifyTag(item.tagName),
+                            group = group,
+                            category = item.category,
+                            rId = item.id,
+                            gId = item.id,
+                            bId = item.id,
+                            isInlineVector = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun canUndo(): Boolean = undoStack.isNotEmpty()
+    fun canRedo(): Boolean = redoStack.isNotEmpty()
+    fun undoLabel(): String? = undoStack.peekFirst()?.label
+    fun redoLabel(): String? = redoStack.peekFirst()?.label
+    fun undoCount(): Int = undoStack.size
+    fun redoCount(): Int = redoStack.size
+
+    fun modifiedCount(): Int = paramList.count { it.currentRaw != it.initialRaw }
+
+    fun totalParameterCount(): Int = paramList.size
+
+    fun snapshotParameters(): List<ParameterItem> = paramList.map { it.toImmutable() }
+
+    fun parameterById(id: String): ParameterItem? = paramById[id]?.toImmutable()
+
+    fun snapshotColorGroups(): List<RgbColorGroup> {
+        return colorLinks.mapNotNull { link ->
+            val rParam = paramById[link.rId] ?: return@mapNotNull null
+            val gParam = paramById[link.gId] ?: return@mapNotNull null
+            val bParam = paramById[link.bId] ?: return@mapNotNull null
+            if (link.isInlineVector) {
+                val r = rParam.currentTokens.getOrNull(0)?.toDoubleOrNull()?.toFloat() ?: 1f
+                val g = rParam.currentTokens.getOrNull(1)?.toDoubleOrNull()?.toFloat() ?: 1f
+                val b = rParam.currentTokens.getOrNull(2)?.toDoubleOrNull()?.toFloat() ?: 1f
+                RgbColorGroup(
+                    id = link.id,
+                    baseName = link.baseName,
+                    displayLabel = link.displayLabel,
+                    group = link.group,
+                    category = link.category,
+                    rParamId = link.rId,
+                    gParamId = link.gId,
+                    bParamId = link.bId,
+                    isInlineVector = true,
+                    slotCount = 1,
+                    isModified = rParam.currentRaw != rParam.initialRaw,
+                    colors = listOf(ColorMath.hdrRgbToDisplayColor(r, g, b)),
+                    rawChannels = listOf(Triple(r, g, b)),
+                )
+            } else {
+                val count = rParam.currentTokens.size
+                val raws = ArrayList<Triple<Float, Float, Float>>(count)
+                val colors = ArrayList<androidx.compose.ui.graphics.Color>(count)
+                for (i in 0 until count) {
+                    val r = rParam.currentTokens.getOrNull(i)?.toDoubleOrNull()?.toFloat() ?: 0f
+                    val g = gParam.currentTokens.getOrNull(i)?.toDoubleOrNull()?.toFloat() ?: 0f
+                    val b = bParam.currentTokens.getOrNull(i)?.toDoubleOrNull()?.toFloat() ?: 0f
+                    raws.add(Triple(r, g, b))
+                    colors.add(ColorMath.hdrRgbToDisplayColor(r, g, b))
+                }
+                RgbColorGroup(
+                    id = link.id,
+                    baseName = link.baseName,
+                    displayLabel = link.displayLabel,
+                    group = link.group,
+                    category = link.category,
+                    rParamId = link.rId,
+                    gParamId = link.gId,
+                    bParamId = link.bId,
+                    isInlineVector = false,
+                    slotCount = count,
+                    isModified = (rParam.currentRaw != rParam.initialRaw) ||
+                        (gParam.currentRaw != gParam.initialRaw) ||
+                        (bParam.currentRaw != bParam.initialRaw),
+                    colors = colors,
+                    rawChannels = raws,
+                )
+            }
+        }
+    }
+
+    /**
+     * Validates and applies a single parameter raw vector edit.
+     */
+    fun editParameterRaw(paramId: String, newRawValue: String, label: String = "Edit Parameter"): Boolean {
+        val mp = paramById[paramId] ?: error("Parameter tidak ditemukan")
+        val validated = validateValue(mp, newRawValue)
+        if (validated == mp.currentRaw) return false
+        return applyEditsAtomic(label, listOf(ParamEdit(mp.id, mp.currentRaw, validated)))
+    }
+
+    /**
+     * Validates and applies an RGB color edit to a linked RGB group or inline vector across chosen slots.
+     */
+    fun editColorGroup(
+        colorGroup: RgbColorGroup,
+        r: Float,
+        g: Float,
+        b: Float,
+        slotIndices: Set<Int>,
+        label: String = "Ubah Warna ${colorGroup.displayLabel}",
+    ): Boolean {
+        val edits = mutableListOf<ParamEdit>()
+        if (colorGroup.isInlineVector) {
+            val mp = paramById[colorGroup.rParamId] ?: return false
+            val next = mp.currentTokens.toMutableList()
+            if (next.size >= 3) {
+                if (next[0] != ParameterItem.PLACEHOLDER) next[0] = ColorMath.formatLikeToken(r.toDouble(), mp.initialTokens[0])
+                if (next[1] != ParameterItem.PLACEHOLDER) next[1] = ColorMath.formatLikeToken(g.toDouble(), mp.initialTokens[1])
+                if (next[2] != ParameterItem.PLACEHOLDER) next[2] = ColorMath.formatLikeToken(b.toDouble(), mp.initialTokens[2])
+                val afterRaw = next.joinToString(" ")
+                if (afterRaw != mp.currentRaw) {
+                    edits.add(ParamEdit(mp.id, mp.currentRaw, afterRaw))
+                }
+            }
+        } else {
+            val targets = listOf(
+                colorGroup.rParamId to r.toDouble(),
+                colorGroup.gParamId to g.toDouble(),
+                colorGroup.bParamId to b.toDouble(),
+            )
+            for ((pid, value) in targets) {
+                val mp = paramById[pid] ?: continue
+                val next = mp.currentTokens.toMutableList()
+                var changed = false
+                for (slot in slotIndices) {
+                    if (slot in next.indices && next[slot] != ParameterItem.PLACEHOLDER) {
+                        val formatted = ColorMath.formatLikeToken(value.coerceAtLeast(0.0), mp.initialTokens[slot])
+                        if (formatted != next[slot]) {
+                            next[slot] = formatted
+                            changed = true
+                        }
+                    }
+                }
+                if (changed) {
+                    edits.add(ParamEdit(mp.id, mp.currentRaw, next.joinToString(" ")))
+                }
+            }
+        }
+        return applyEditsAtomic(label, edits)
+    }
+
+    /**
+     * Applies a batch operation across multiple parameter IDs and time slot indices atomically.
+     */
+    fun applyBatchOperation(
+        targetIds: Collection<String>,
+        slotIndices: Set<Int>,
+        opType: BatchOpType,
+        numericArg: Double = 1.0,
+        activeSlotIndex: Int = 0,
+        tintRgb: Triple<Float, Float, Float> = Triple(1f, 1f, 1f),
+    ): Int {
+        val edits = mutableListOf<ParamEdit>()
+        for (id in targetIds) {
+            val mp = paramById[id] ?: continue
+            val next = mp.currentTokens.toMutableList()
+            val lowTag = mp.tagName.lowercase()
+            var changed = false
+            for (slot in slotIndices) {
+                if (slot !in next.indices) continue
+                val currentTok = next[slot]
+                if (currentTok == ParameterItem.PLACEHOLDER) continue
+                val currentVal = currentTok.toDoubleOrNull() ?: continue
+                val newVal: Double = when (opType) {
+                    BatchOpType.MULTIPLY -> currentVal * numericArg
+                    BatchOpType.OFFSET -> currentVal + numericArg
+                    BatchOpType.SET -> numericArg
+                    BatchOpType.COPY_ACTIVE_SLOT -> {
+                        val srcTok = mp.currentTokens.getOrNull(activeSlotIndex.coerceIn(0, mp.currentTokens.lastIndex))
+                        if (srcTok == null || srcTok == ParameterItem.PLACEHOLDER) currentVal
+                        else srcTok.toDoubleOrNull() ?: currentVal
+                    }
+                    BatchOpType.RGB_TINT -> {
+                        when {
+                            lowTag.endsWith("_r") || lowTag.endsWith("_red") -> currentVal * tintRgb.first
+                            lowTag.endsWith("_g") || lowTag.endsWith("_green") -> currentVal * tintRgb.second
+                            lowTag.endsWith("_b") || lowTag.endsWith("_blue") -> currentVal * tintRgb.third
+                            else -> currentVal
+                        }
+                    }
+                    BatchOpType.RESET -> {
+                        val initTok = mp.initialTokens.getOrNull(slot) ?: currentTok
+                        if (initTok != currentTok) {
+                            next[slot] = initTok
+                            changed = true
+                        }
+                        continue
+                    }
+                }
+                if (newVal.isFinite()) {
+                    val formatted = ColorMath.formatLikeToken(newVal, mp.initialTokens[slot])
+                    if (formatted != next[slot]) {
+                        next[slot] = formatted
+                        changed = true
+                    }
+                }
+            }
+            if (changed) {
+                edits.add(ParamEdit(mp.id, mp.currentRaw, next.joinToString(" ")))
+            }
+        }
+        val applied = applyEditsAtomic("Batch: ${opType.label}", edits)
+        return if (applied) edits.size else 0
+    }
+
+    /**
+     * Applies a single atomic edit across multiple parameters.
+     */
+    fun applyEditsAtomic(label: String, edits: List<ParamEdit>): Boolean {
+        val effective = edits.filter { it.beforeRaw != it.afterRaw }
+        if (effective.isEmpty()) return false
+        for (edit in effective) {
+            val mp = paramById[edit.paramId] ?: continue
+            val toks = tokenize(edit.afterRaw)
+            mp.currentRaw = edit.afterRaw
+            mp.currentTokens = toks
+            mp.element.textContent = edit.afterRaw
+        }
+        undoStack.push(UndoCommand(label, effective))
+        while (undoStack.size > MAX_HISTORY) {
+            undoStack.removeLast()
+        }
+        redoStack.clear()
+        return true
+    }
+
+    fun undo(): UndoCommand? {
+        val cmd = undoStack.pollFirst() ?: return null
+        for (edit in cmd.edits.asReversed()) {
+            val mp = paramById[edit.paramId] ?: continue
+            mp.currentRaw = edit.beforeRaw
+            mp.currentTokens = tokenize(edit.beforeRaw)
+            mp.element.textContent = edit.beforeRaw
+        }
+        redoStack.push(cmd)
+        return cmd
+    }
+
+    fun redo(): UndoCommand? {
+        val cmd = redoStack.pollFirst() ?: return null
+        for (edit in cmd.edits) {
+            val mp = paramById[edit.paramId] ?: continue
+            mp.currentRaw = edit.afterRaw
+            mp.currentTokens = tokenize(edit.afterRaw)
+            mp.element.textContent = edit.afterRaw
+        }
+        undoStack.push(cmd)
+        return cmd
+    }
+
+    fun diffEntries(): List<DiffEntry> {
+        return paramList
+            .filter { it.currentRaw != it.initialRaw }
+            .map { DiffEntry(it.id, it.tagName, it.group, it.initialRaw, it.currentRaw) }
+    }
+
+    /**
+     * Builds the real-time atmospheric PreviewSceneState for any fractional hour [0f..24f).
+     * If `useOriginal` is true, samples the unedited imported bytes for instant Before/After compare!
+     */
+    fun samplePreviewScene(hour: Float, useOriginal: Boolean = false): PreviewSceneState {
+        fun sampleFloat(keywords: List<String>, default: Float): Float {
+            val match = paramList.firstOrNull { mp ->
+                val low = mp.tagName.lowercase()
+                keywords.any { it == low }
+            } ?: paramList.firstOrNull { mp ->
+                val low = mp.tagName.lowercase()
+                keywords.any { it in low }
+            } ?: return default
+            val src = if (useOriginal) match.initialTokens else match.currentTokens
+            val floats = src.mapNotNull { if (it == ParameterItem.PLACEHOLDER) null else it.toDoubleOrNull()?.toFloat() }
+            return ColorMath.sampleSlotsAtHour(floats, hour, default)
+        }
+
+        fun sampleColor(baseNames: List<String>, default: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color {
+            val link = colorLinks.firstOrNull { l ->
+                val low = l.baseName.lowercase()
+                baseNames.any { it == low }
+            } ?: colorLinks.firstOrNull { l ->
+                val low = l.baseName.lowercase()
+                baseNames.any { it in low }
+            }
+            if (link == null) return default
+            val rParam = paramById[link.rId] ?: return default
+            val gParam = paramById[link.gId] ?: return default
+            val bParam = paramById[link.bId] ?: return default
+            if (link.isInlineVector) {
+                val toks = if (useOriginal) rParam.initialTokens else rParam.currentTokens
+                val r = toks.getOrNull(0)?.toDoubleOrNull()?.toFloat() ?: default.red
+                val g = toks.getOrNull(1)?.toDoubleOrNull()?.toFloat() ?: default.green
+                val b = toks.getOrNull(2)?.toDoubleOrNull()?.toFloat() ?: default.blue
+                return ColorMath.hdrRgbToDisplayColor(r, g, b)
+            }
+            val rs = (if (useOriginal) rParam.initialTokens else rParam.currentTokens).mapNotNull { it.toDoubleOrNull()?.toFloat() }
+            val gs = (if (useOriginal) gParam.initialTokens else gParam.currentTokens).mapNotNull { it.toDoubleOrNull()?.toFloat() }
+            val bs = (if (useOriginal) bParam.initialTokens else bParam.currentTokens).mapNotNull { it.toDoubleOrNull()?.toFloat() }
+            val r = ColorMath.sampleSlotsAtHour(rs, hour, default.red)
+            val g = ColorMath.sampleSlotsAtHour(gs, hour, default.green)
+            val b = ColorMath.sampleSlotsAtHour(bs, hour, default.blue)
+            return ColorMath.hdrRgbToDisplayColor(r, g, b)
+        }
+
+        val h = ((hour % 24f) + 24f) % 24f
+        val isNightFactor = when {
+            h < 5f -> 1f
+            h < 6.8f -> 1f - ColorMath.smoothstep((h - 5f) / 1.8f)
+            h < 18.5f -> 0f
+            h < 20.5f -> ColorMath.smoothstep((h - 18.5f) / 2.0f)
+            else -> 1f
+        }
+
+        val zenith = sampleColor(
+            listOf("sky_zenith_col", "sky_zenith_transition_col", "zenith_col"),
+            androidx.compose.ui.graphics.Color(0xFF1E4D8C),
+        )
+        val azimuth = sampleColor(
+            listOf("sky_azimuth_east_col", "sky_azimuth_west_col", "azimuth_col"),
+            androidx.compose.ui.graphics.Color(0xFF4D88B8),
+        )
+        val horizon = sampleColor(
+            listOf("sky_horizon_col", "sky_azimuth_transition_col", "horizon_col"),
+            androidx.compose.ui.graphics.Color(0xFFE3A972),
+        )
+        val sunColor = sampleColor(
+            listOf("sky_sun_col", "sun_col"),
+            androidx.compose.ui.graphics.Color(0xFFFFD18A),
+        )
+        val moonColor = sampleColor(
+            listOf("sky_moon_col", "moon_col"),
+            androidx.compose.ui.graphics.Color(0xFFBBD7FF),
+        )
+        val cloudBase = sampleColor(
+            listOf("cloud_base_col", "cloud_mid_col"),
+            androidx.compose.ui.graphics.Color(0xFFDDE6F0),
+        )
+        val cloudEdge = sampleColor(
+            listOf("cloud_edge_col", "cloud_shadow_col"),
+            androidx.compose.ui.graphics.Color(0xFFFFDDB0),
+        )
+        val fogColor = sampleColor(
+            listOf("fog_col", "fog_near_col", "haze_col"),
+            androidx.compose.ui.graphics.Color(0xFFB6C7D6),
+        )
+        val ambientColor = sampleColor(
+            listOf("light_amb_down_col", "light_natural_amb_down_col", "amb_col"),
+            androidx.compose.ui.graphics.Color(0xFF3E4C5E),
+        )
+        val directionalColor = sampleColor(
+            listOf("light_dir_col", "dir_col"),
+            androidx.compose.ui.graphics.Color(0xFFFFDFB0),
+        )
+        val waterColor = sampleColor(
+            listOf("water_col", "water_reflection_col"),
+            androidx.compose.ui.graphics.Color(0xFF1F4B66),
+        )
+
+        val sunSize = sampleFloat(listOf("sky_sun_disc_size", "sun_disc_size"), 1.0f).coerceIn(0.4f, 2.8f)
+        val sunIntensity = sampleFloat(listOf("sky_sun_hdr", "sun_hdr", "light_dir_mult"), 1.2f).coerceIn(0.1f, 3.0f)
+        val cloudDensity = sampleFloat(listOf("cloud_density", "cloud_overall_strength"), 0.45f).coerceIn(0f, 1f)
+        val fogDensity = sampleFloat(listOf("fog_density", "fog_haze_density"), 0.28f).coerceIn(0f, 1f)
+        val exposure = sampleFloat(listOf("postfx_exposure", "exposure"), 0.0f).coerceIn(-1.5f, 1.5f)
+        val contrast = sampleFloat(listOf("postfx_correct_contrast", "contrast"), 1.0f).coerceIn(0.6f, 1.6f)
+        val saturation = sampleFloat(listOf("postfx_desaturation", "postfx_saturation", "saturation"), 1.0f).coerceIn(0.2f, 2.0f)
+        val bloom = sampleFloat(listOf("postfx_intensity_bloom", "bloom_intensity", "bloom"), 0.55f).coerceIn(0f, 1.8f)
+        val streetGlow = sampleFloat(listOf("light_artificial_ext_mult", "emissive_mult"), isNightFactor)
+            .coerceIn(0f, 2f)
+
+        return PreviewSceneState(
+            hour = h,
+            zenithColor = zenith,
+            azimuthColor = azimuth,
+            horizonColor = horizon,
+            sunColor = sunColor,
+            sunSize = sunSize,
+            sunIntensity = sunIntensity,
+            moonColor = moonColor,
+            cloudBaseColor = cloudBase,
+            cloudEdgeColor = cloudEdge,
+            cloudDensity = cloudDensity,
+            fogColor = fogColor,
+            fogDensity = fogDensity,
+            ambientColor = ambientColor,
+            directionalColor = directionalColor,
+            waterColor = waterColor,
+            exposure = exposure,
+            contrast = contrast,
+            saturation = saturation,
+            bloomIntensity = bloom,
+            streetLightGlow = (streetGlow * 0.55f + isNightFactor * 0.55f).coerceIn(0f, 1.2f),
+        )
+    }
+
+    fun exportBytes(): ByteArray {
+        val out = ByteArrayOutputStream()
+        val transformer = TransformerFactory.newInstance().newTransformer().apply {
+            setOutputProperty(OutputKeys.ENCODING, "UTF-8")
+            setOutputProperty(OutputKeys.INDENT, "yes")
+        }
+        transformer.transform(DOMSource(document), StreamResult(out))
+        return out.toByteArray()
+    }
+
+    private fun validateValue(mp: MutableParam, value: String): String {
+        val toks = tokenize(value)
+        require(toks.size == mp.initialTokens.size) {
+            "Jumlah nilai harus tetap ${mp.initialTokens.size} (saat ini ${toks.size})."
+        }
+        require(toks.all { isValidToken(it) }) {
+            "Gunakan angka valid (finite) atau placeholder template P.PPPP yang sudah ada."
+        }
+        require(toks.zip(mp.initialTokens).all { (a, b) -> a != ParameterItem.PLACEHOLDER || b == ParameterItem.PLACEHOLDER }) {
+            "Tidak dapat menambahkan placeholder P.PPPP baru."
+        }
+        return toks.joinToString(" ")
+    }
+
+    private fun MutableParam.toImmutable(): ParameterItem = ParameterItem(
+        id = id,
+        group = group,
+        tagName = tagName,
+        initialRaw = initialRaw,
+        currentRaw = currentRaw,
+        tokens = currentTokens,
+        initialTokens = initialTokens,
+        category = category,
+        hasPlaceholder = hasPlaceholder,
+    )
+
+    companion object {
+        private const val MAX_HISTORY = 100
+        private val SUPPORTED_ROOTS = setOf("timecycle_keyframe_data", "timecycle_modifier_data", "root")
+        private val WHITESPACE = Regex("\\s+")
+
+        fun tokenize(s: String): List<String> = s.trim().split(WHITESPACE).filter { it.isNotEmpty() }
+
+        fun isValidToken(s: String): Boolean {
+            return s == ParameterItem.PLACEHOLDER || s.toDoubleOrNull()?.isFinite() == true
+        }
+
+        fun prettifyTag(raw: String): String {
+            return raw.replace("_", " ")
+                .split(" ")
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { part ->
+                    part.replaceFirstChar { it.uppercase() }
+                }
+        }
+    }
+}

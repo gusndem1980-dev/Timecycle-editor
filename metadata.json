@@ -1,0 +1,6 @@
+{
+  "name": "Timecycle Lab",
+  "description": "Editor timecycle GTA 5 offline dengan tema studio sinematik, RGB color picker, batch editing, dan perbandingan visual sebelum/sesudah beranimasi halus.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

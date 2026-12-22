@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Timecycle Lab</string>
+    <string name="cd_compare">Bandingkan Sebelum dan Sesudah</string>
+    <string name="cd_fullscreen">Perbesar Preview</string>
+    <string name="cd_play_cycle">Putar Siklus 24 Jam</string>
+    <string name="cd_batch_edit">Batch Edit Parameter</string>
+    <string name="cd_undo">Undo Perubahan</string>
+    <string name="cd_redo">Redo Perubahan</string>
+    <string name="cd_clear_search">Hapus Pencarian</string>
+    <string name="cd_swap_compare">Tukar Mode Perbandingan</string>
+    <string name="compare_mode_split">Split</string>
+    <string name="compare_mode_crossfade">Fade</string>
+    <string name="compare_mode_side">Samping</string>
+    <string name="compare_before">ASLI</string>
+    <string name="compare_after">EDIT</string>
+</resources>
