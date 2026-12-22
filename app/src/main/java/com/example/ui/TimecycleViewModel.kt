@@ -20,7 +20,6 @@ import com.example.core.ParameterItem
 import com.example.core.PresetGradingEngine
 import com.example.core.PreviewSceneState
 import com.example.core.RgbColorGroup
-import com.example.core.Rpf7Archive
 import com.example.core.SessionStorage
 import com.example.core.TargetFileCatalog
 import com.example.core.TimecycleTemplate
@@ -87,14 +86,7 @@ data class TimecycleUiState(
     val diffEntries: List<DiffEntry> = emptyList(),
     val pendingExportBytes: ByteArray? = null,
     val pendingExportFilename: String = "edited_timecycle.xml",
-    // RPF7 & Auto-Save State
-    val isRpfOpen: Boolean = false,
-    val rpfArchiveName: String = "",
-    val rpfEncryptionLabel: String = "",
-    val rpfActiveEntryIndex: Int = -1,
-    val rpfActiveEntryPath: String = "",
-    val rpfEntries: List<Rpf7Archive.RpfFileItem> = emptyList(),
-    val isRpfBrowserOpen: Boolean = false,
+    // XML Auto-Save State
     val hasWritableSourceUri: Boolean = false,
     val autoSaveEnabled: Boolean = true,
     val autoSaveStatus: AutoSaveStatus = AutoSaveStatus.IDLE,
@@ -147,7 +139,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     private val sessionStorage = SessionStorage(application)
     private val backupDir = File(application.filesDir, "rpf_backups").apply { mkdirs() }
     private var engine: XmlTimecycleEngine? = null
-    private var activeRpf: Rpf7Archive? = null
     private var sourceUri: Uri? = null
     private var hasBackedUpCurrentUri = false
     private var cycleJob: Job? = null
@@ -317,16 +308,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun openRpfBrowser() {
-        if (activeRpf != null) {
-            _uiState.update { it.copy(isRpfBrowserOpen = true) }
-        }
-    }
-
-    fun closeRpfBrowser() {
-        _uiState.update { it.copy(isRpfBrowserOpen = false) }
-    }
-
     fun setOnlyModified(enabled: Boolean) {
         _uiState.update { it.copy(onlyModified = enabled) }
     }
@@ -401,14 +382,13 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun loadTemplate(template: TimecycleTemplate) {
         val current = _uiState.value
-        // CRITICAL: Never overwrite an imported user XML / RPF / ZIP file with a synthetic template!
+        // CRITICAL: Never overwrite an imported user XML / ZIP file with a synthetic template!
         if (!current.isTemplate) {
             applyPresetGrade(template.id)
             return
         }
         viewModelScope.launch {
             autoSaveJob?.cancel()
-            activeRpf = null
             sourceUri = null
             hasBackedUpCurrentUri = false
             clearWorkspaceState()
@@ -422,11 +402,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             )
             _uiState.update {
                 it.copy(
-                    isRpfOpen = false,
-                    rpfArchiveName = "",
-                    rpfEntries = emptyList(),
-                    rpfActiveEntryIndex = -1,
-                    rpfActiveEntryPath = "",
                     hasWritableSourceUri = false,
                     autoSaveStatus = AutoSaveStatus.IDLE,
                     hasAutoBackup = false,
@@ -604,7 +579,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 if (xmlItems.size == 1) {
                     val (uri, name, bytes) = xmlItems.first()
-                    activeRpf = null
                     sourceUri = uri
                     hasBackedUpCurrentUri = false
                     clearWorkspaceState()
@@ -619,11 +593,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     if (ok) {
                         _uiState.update {
                             it.copy(
-                                isRpfOpen = false,
-                                rpfArchiveName = "",
-                                rpfEntries = emptyList(),
-                                rpfActiveEntryIndex = -1,
-                                rpfActiveEntryPath = "",
                                 hasWritableSourceUri = true,
                                 autoSaveStatus = if (it.autoSaveEnabled) AutoSaveStatus.IDLE else AutoSaveStatus.DISABLED,
                                 hasAutoBackup = false,
@@ -668,7 +637,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private suspend fun loadEntriesIntoWorkspace(archiveName: String?, rawEntries: Map<String, ByteArray>) {
-        activeRpf = null
         sourceUri = null
         hasBackedUpCurrentUri = false
         clearWorkspaceState()
@@ -715,11 +683,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         )
         _uiState.update {
             it.copy(
-                isRpfOpen = false,
-                rpfArchiveName = "",
-                rpfEntries = emptyList(),
-                rpfActiveEntryIndex = -1,
-                rpfActiveEntryPath = "",
                 hasWritableSourceUri = false,
                 autoSaveStatus = AutoSaveStatus.IDLE,
                 hasAutoBackup = false,
@@ -1390,8 +1353,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun performDirectSaveToSourceUri(showToast: Boolean) {
         val uri = sourceUri ?: return
         val e = engine ?: return
-        val rpf = activeRpf
-        val entryIdx = _uiState.value.rpfActiveEntryIndex
 
         _uiState.update { it.copy(autoSaveStatus = AutoSaveStatus.SAVING) }
 
@@ -1401,20 +1362,13 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 val cr = getApplication<Application>().contentResolver
 
                 if (!hasBackedUpCurrentUri) {
-                    val backupBytes = rpf?.sourceBytes ?: e.originalBytes
-                    val backupName = if (rpf != null) "backup_${_uiState.value.rpfArchiveName}" else "backup_${_uiState.value.filename}"
+                    val backupBytes = e.originalBytes
+                    val backupName = "backup_${_uiState.value.filename}"
                     File(backupDir, backupName).writeBytes(backupBytes)
                     hasBackedUpCurrentUri = true
                 }
 
-                val outBytes: ByteArray
-                if (rpf != null && entryIdx >= 0) {
-                    val rebuilt = rpf.replaceFileAndRebuild(entryIdx, xmlBytes)
-                    activeRpf = Rpf7Archive.parse(rebuilt)
-                    outBytes = rebuilt
-                } else {
-                    outBytes = xmlBytes
-                }
+                val outBytes = xmlBytes
 
                 val stream = runCatching { cr.openOutputStream(uri, "rwt") }.getOrNull()
                     ?: cr.openOutputStream(uri, "wt")
@@ -1432,10 +1386,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     autoSaveStatus = AutoSaveStatus.SAVED,
                     lastSavedTimeLabel = timeLabel,
                     hasAutoBackup = hasBackedUpCurrentUri,
-                    rpfEntries = activeRpf?.fileEntries ?: it.rpfEntries,
                     statusMessage = if (showToast) {
-                        if (rpf != null) "RPF disimpan langsung (${byteSize / 1024} KB)"
-                        else "XML disimpan langsung (${byteSize / 1024} KB)"
+                        "XML disimpan langsung (${byteSize / 1024} KB)"
                     } else it.statusMessage,
                 )
             }
@@ -1449,20 +1401,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun prepareExport(backupOriginal: Boolean, exportRpf: Boolean = false) {
+    fun prepareExport(backupOriginal: Boolean) {
         val e = engine ?: return
-        val rpf = activeRpf
-        val entryIdx = _uiState.value.rpfActiveEntryIndex
         viewModelScope.launch {
             val (bytes, suggested) = withContext(Dispatchers.Default) {
                 when {
-                    exportRpf && rpf != null && entryIdx >= 0 -> {
-                        val rebuilt = rpf.replaceFileAndRebuild(entryIdx, e.exportBytes())
-                        rebuilt to "edited_${_uiState.value.rpfArchiveName}"
-                    }
-                    backupOriginal && rpf != null -> {
-                        rpf.sourceBytes to "original_${_uiState.value.rpfArchiveName}"
-                    }
                     backupOriginal -> {
                         e.originalBytes to "original_${_uiState.value.filename}"
                     }
@@ -1571,7 +1514,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             if (bytes.size < 4) return false
             val bb = java.nio.ByteBuffer.wrap(bytes, 0, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val magic = bb.getInt(0)
-            return magic == Rpf7Archive.MAGIC_RPF7_STD || magic == Rpf7Archive.MAGIC_RPF7_ALT
+            return magic == 0x52504637 || magic == 0x37465052
         }
 
         private fun looksLikeZip(bytes: ByteArray): Boolean {
