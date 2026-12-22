@@ -1158,6 +1158,72 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(errorMessage = "Pilih minimal 1 parameter dan 1 slot waktu.") }
             return
         }
+        if (workspaceCurrentBytes.isNotEmpty()) {
+            if (state.isLoading) return
+            val paths = workspaceSelected.toSet()
+            if (paths.isEmpty()) {
+                _uiState.update { it.copy(errorMessage = "Pilih minimal 1 file XML di Workspace.") }
+                return
+            }
+            val selectedTags = state.parameters.filter { it.id in targets }.map { it.tagName }.toSet()
+            viewModelScope.launch {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+                try {
+                    flushActiveEngineToWorkspace()
+                    val originals = workspaceOriginalBytes.toMap()
+                    val currents = workspaceCurrentBytes.toMap()
+                    val activePath = workspaceActivePathRef
+                    val results = withContext(Dispatchers.Default) {
+                        paths.mapNotNull { path ->
+                            val current = currents[path] ?: return@mapNotNull null
+                            val original = originals[path] ?: current
+                            val eng = XmlTimecycleEngine(original)
+                            if (!original.contentEquals(current)) {
+                                val saved = XmlTimecycleEngine(current).snapshotParameters().associateBy { it.id }
+                                val edits = eng.snapshotParameters().mapNotNull { param ->
+                                    val prior = saved[param.id]
+                                    if (prior != null && prior.currentRaw != param.currentRaw && prior.tokens.size == param.tokens.size)
+                                        ParamEdit(param.id, param.currentRaw, prior.currentRaw)
+                                    else null
+                                }
+                                if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
+                            }
+                            val ids = eng.snapshotParameters().filter { param ->
+                                if (scope == BatchTargetScope.ALL) true
+                                else if (path == activePath) param.id in targets
+                                else param.tagName in selectedTags
+                            }.map { it.id }
+                            val count = eng.applyBatchOperation(
+                                targetIds = ids,
+                                slotIndices = slotIndices,
+                                opType = opType,
+                                numericArg = numericArg,
+                                activeSlotIndex = state.activeSlotIndex,
+                                tintRgb = tintRgb,
+                            )
+                            Triple(path, eng, count)
+                        }
+                    }
+                    for ((path, eng, count) in results) {
+                        if (count > 0) {
+                            workspaceCurrentBytes[path] = eng.exportBytes()
+                            workspaceModCounts[path] = eng.modifiedCount()
+                            if (path == activePath) engine = eng
+                        }
+                    }
+                    _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
+                    syncStateFromEngine(status = "Batch: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
+                    persistSessionAsync()
+                } catch (err: kotlinx.coroutines.CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Batch workspace gagal.") }
+                } finally {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             val count = withContext(Dispatchers.Default) {
                 e.applyBatchOperation(
