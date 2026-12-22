@@ -155,6 +155,78 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     // Multi-file workspace backing maps (keyed by entry path)
     private val workspaceOriginalBytes = LinkedHashMap<String, ByteArray>()
     private val workspaceCurrentBytes = LinkedHashMap<String, ByteArray>()
+    private data class WorkspaceBatchHistory(
+        val before: Map<String, ByteArray>,
+        val after: Map<String, ByteArray>,
+    )
+    private val workspaceUndo = java.util.ArrayDeque<WorkspaceBatchHistory>()
+    private val workspaceRedo = java.util.ArrayDeque<WorkspaceBatchHistory>()
+
+    private fun recordWorkspaceBatch(before: Map<String, ByteArray>, paths: Set<String>) {
+        val changed = paths.filter { path ->
+            val old = before[path]
+            val now = workspaceCurrentBytes[path]
+            old != null && now != null && !old.contentEquals(now)
+        }
+        if (changed.isEmpty()) return
+        workspaceUndo.addFirst(WorkspaceBatchHistory(
+            changed.associateWith { before.getValue(it) },
+            changed.associateWith { workspaceCurrentBytes.getValue(it) },
+        ))
+        while (workspaceUndo.size > 10) workspaceUndo.removeLast()
+        workspaceRedo.clear()
+    }
+
+    private fun workspaceMatches(snapshot: Map<String, ByteArray>): Boolean =
+        snapshot.all { (path, bytes) -> workspaceCurrentBytes[path]?.contentEquals(bytes) == true }
+
+    private fun restoreWorkspaceBatch(redo: Boolean): Boolean {
+        if (_uiState.value.isLoading) return true
+        val from = if (redo) workspaceRedo else workspaceUndo
+        val to = if (redo) workspaceUndo else workspaceRedo
+        val entry = from.peekFirst() ?: return false
+        flushActiveEngineToWorkspace()
+        if (!workspaceMatches(if (redo) entry.before else entry.after)) return false
+        val target = if (redo) entry.after else entry.before
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val originals = workspaceOriginalBytes.toMap()
+                val restored = withContext(Dispatchers.Default) {
+                    target.mapValues { (path, bytes) ->
+                        val eng = XmlTimecycleEngine(originals[path] ?: bytes)
+                        val saved = XmlTimecycleEngine(bytes).snapshotParameters().associateBy { it.id }
+                        val edits = eng.snapshotParameters().mapNotNull { param ->
+                            val prior = saved[param.id]
+                            if (prior != null && prior.currentRaw != param.currentRaw && prior.tokens.size == param.tokens.size)
+                                ParamEdit(param.id, param.currentRaw, prior.currentRaw)
+                            else null
+                        }
+                        if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Batch", edits)
+                        eng
+                    }
+                }
+                for ((path, eng) in restored) {
+                    workspaceCurrentBytes[path] = eng.exportBytes()
+                    workspaceModCounts[path] = eng.modifiedCount()
+                    if (path == workspaceActivePathRef) engine = eng
+                }
+                from.removeFirst()
+                to.addFirst(entry)
+                _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
+                syncStateFromEngine(status = "${if (redo) "Redo" else "Undo"} batch: ${target.size} file")
+                persistSessionAsync()
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                _uiState.update { it.copy(errorMessage = err.message ?: "Pemulihan batch gagal.") }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+        return true
+    }
+
     private val workspaceKinds = LinkedHashMap<String, TargetFileCatalog.TargetKind?>()
     private val workspaceModCounts = LinkedHashMap<String, Int>()
     private val workspaceSelected = LinkedHashSet<String>()
@@ -766,6 +838,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun clearWorkspaceState() {
+        workspaceUndo.clear()
+        workspaceRedo.clear()
         workspaceOriginalBytes.clear()
         workspaceCurrentBytes.clear()
         workspaceKinds.clear()
@@ -971,6 +1045,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun undo() {
+        if (restoreWorkspaceBatch(false)) return
         val cmd = engine?.undo() ?: return
         syncStateFromEngine(status = "Undo: ${cmd.label}")
         flushActiveEngineToWorkspace()
@@ -979,6 +1054,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun redo() {
+        if (restoreWorkspaceBatch(true)) return
         val cmd = engine?.redo() ?: return
         syncStateFromEngine(status = "Redo: ${cmd.label}")
         flushActiveEngineToWorkspace()
@@ -1211,6 +1287,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                             if (path == activePath) engine = eng
                         }
                     }
+                    recordWorkspaceBatch(currents, paths)
                     _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
                     syncStateFromEngine(status = "Batch: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
                     persistSessionAsync()
@@ -1335,6 +1412,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                             if (path == activePath) engine = eng
                         }
                     }
+                    recordWorkspaceBatch(currents, paths)
                     _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
                     syncStateFromEngine(status = "Macro: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
                     persistSessionAsync()
@@ -1525,8 +1603,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 colorGroups = colors,
                 previewScene = live,
                 originalPreviewScene = orig,
-                canUndo = e.canUndo(),
-                canRedo = e.canRedo(),
+                canUndo = e.canUndo() || workspaceUndo.isNotEmpty(),
+                canRedo = e.canRedo() || workspaceRedo.isNotEmpty(),
                 undoLabel = e.undoLabel(),
                 redoLabel = e.redoLabel(),
                 modifiedCount = e.modifiedCount(),
