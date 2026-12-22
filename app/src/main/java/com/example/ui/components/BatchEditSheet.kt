@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.core.ParameterCategory
+import com.example.core.ParameterItem
 import com.example.core.BatchOpType
 import com.example.core.BatchTargetScope
 import com.example.core.ColorMath
@@ -82,11 +84,15 @@ fun BatchEditSheet(
         opType: BatchOpType,
         numericArg: Double,
         tintRgb: Triple<Float, Float, Float>,
+        categories: Set<ParameterCategory>,
     ) -> Unit,
     onExecuteMacro: (macroId: String) -> Unit,
     onDismiss: () -> Unit,
     workspaceFileNames: List<String> = emptyList(),
     workspaceMode: Boolean = false,
+    parameters: List<ParameterItem> = emptyList(),
+    selectedParamIds: Set<String> = emptySet(),
+    filteredParamIds: Set<String> = emptySet(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var scope by remember {
@@ -108,11 +114,21 @@ fun BatchEditSheet(
     var pendingMacro by remember { mutableStateOf<Pair<String, String>?>(null) }
     val hasFiles = !workspaceMode || workspaceFileNames.isNotEmpty()
 
-    val targetCount = when (scope) {
+    var categories by remember { mutableStateOf(emptySet<ParameterCategory>()) }
+    val baseCount = when (scope) {
         BatchTargetScope.ALL -> totalCount
         BatchTargetScope.SELECTED -> selectedCount
         BatchTargetScope.FILTERED -> filteredCount
         BatchTargetScope.ACTIVE_GROUP -> filteredCount
+    }
+
+    val targetCount = if (categories.isEmpty()) baseCount else parameters.count { p ->
+        p.category in categories && when (scope) {
+            BatchTargetScope.ALL -> true
+            BatchTargetScope.SELECTED -> p.id in selectedParamIds
+            BatchTargetScope.FILTERED -> p.id in filteredParamIds
+            BatchTargetScope.ACTIVE_GROUP -> p.group == activeGroupLabel
+        }
     }
 
     ModalBottomSheet(
@@ -231,6 +247,19 @@ fun BatchEditSheet(
                         )
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Kategori Parameter (opsional)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = categories.isEmpty(), onClick = { categories = emptySet() }, label = { Text("Semua kategori") })
+                    ParameterCategory.entries.filter { it != ParameterCategory.ALL }.forEach { category ->
+                        FilterChip(selected = category in categories,
+                            onClick = { categories = if (category in categories) categories - category else categories + category },
+                            label = { Text(category.label) })
+                    }
+                }
+                Text("Kategori membatasi target parameter kustom; macro tetap memakai aturan bawaan.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -403,7 +432,7 @@ fun BatchEditSheet(
                             inputError = "Masukkan angka valid"
                             return@Button
                         }
-                        onExecute(scope, selectedSlots, opType, parsed ?: 1.0, Triple(tintR, tintG, tintB))
+                        onExecute(scope, selectedSlots, opType, parsed ?: 1.0, Triple(tintR, tintG, tintB), categories)
                     },
                     enabled = hasFiles && targetCount > 0 && selectedSlots.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
