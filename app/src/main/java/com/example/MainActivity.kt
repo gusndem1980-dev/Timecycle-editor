@@ -477,6 +477,10 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
             selectedParamIds = state.selectedParamIds,
             filteredParamIds = state.filteredParameters.map { it.id }.toSet(),
             workspaceMode = state.workspaceFiles.isNotEmpty(),
+            fileTargets = state.workspaceFiles.map {
+                com.example.ui.components.BatchFileTarget(it.path, it.filename, it.kind?.name.orEmpty(), it.isActive, it.isSelected)
+            },
+            onFileTargetsChanged = viewModel::setBatchWorkspaceTargets,
             workspaceFileNames = state.workspaceFiles.filter { it.isSelected }.map { it.filename },
             onExecuteMacro = { macroId -> viewModel.executeBatchMacro(macroId) },
             onDismiss = viewModel::closeBatchSheet,
