@@ -1246,25 +1246,22 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun executeBatchMacro(macroId: String) {
-        val e = engine ?: return
-        val state = _uiState.value
-        viewModelScope.launch {
-            val count = withContext(Dispatchers.Default) {
-                when (macroId) {
+    private fun applyMacroToEngine(e: XmlTimecycleEngine, macroId: String): Int {
+        val parameters = e.snapshotParameters()
+                return when (macroId) {
                     "brighter_day" -> {
-                        val ids = state.parameters.filter {
+                        val ids = parameters.filter {
                             "sun" in it.tagName.lowercase() || "light" in it.tagName.lowercase() ||
                                 "sky_zenith" in it.tagName.lowercase()
                         }.map { it.id }
                         e.applyBatchOperation(ids, GtaTimeSlots.DAY_INDICES, BatchOpType.MULTIPLY, 1.15)
                     }
                     "less_fog" -> {
-                        val ids = state.parameters.filter { "fog_density" in it.tagName.lowercase() }.map { it.id }
+                        val ids = parameters.filter { "fog_density" in it.tagName.lowercase() }.map { it.id }
                         e.applyBatchOperation(ids, GtaTimeSlots.ALL_INDICES, BatchOpType.MULTIPLY, 0.72)
                     }
                     "warm_sunset" -> {
-                        val ids = state.parameters.filter {
+                        val ids = parameters.filter {
                             "sky_" in it.tagName.lowercase() || "cloud_" in it.tagName.lowercase() ||
                                 "fog_col" in it.tagName.lowercase()
                         }.map { it.id }
@@ -1274,7 +1271,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     }
                     "cool_night" -> {
-                        val ids = state.parameters.filter {
+                        val ids = parameters.filter {
                             "sky_" in it.tagName.lowercase() || "fog_col" in it.tagName.lowercase()
                         }.map { it.id }
                         e.applyBatchOperation(
@@ -1283,16 +1280,77 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     }
                     "boost_bloom" -> {
-                        val ids = state.parameters.filter {
+                        val ids = parameters.filter {
                             "bloom" in it.tagName.lowercase() || "sun_hdr" in it.tagName.lowercase()
                         }.map { it.id }
                         e.applyBatchOperation(ids, GtaTimeSlots.ALL_INDICES, BatchOpType.MULTIPLY, 1.32)
                     }
                     "reset_all" -> {
-                        e.applyBatchOperation(state.parameters.map { it.id }, GtaTimeSlots.ALL_INDICES, BatchOpType.RESET)
+                        e.applyBatchOperation(parameters.map { it.id }, GtaTimeSlots.ALL_INDICES, BatchOpType.RESET)
                     }
                     else -> 0
                 }
+    }
+
+    fun executeBatchMacro(macroId: String) {
+        val e = engine ?: return
+        val state = _uiState.value
+        if (workspaceCurrentBytes.isNotEmpty()) {
+            if (state.isLoading) return
+            val paths = workspaceSelected.toSet()
+            if (paths.isEmpty()) {
+                _uiState.update { it.copy(errorMessage = "Pilih minimal 1 file XML di Workspace.") }
+                return
+            }
+            viewModelScope.launch {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+                try {
+                    flushActiveEngineToWorkspace()
+                    val originals = workspaceOriginalBytes.toMap()
+                    val currents = workspaceCurrentBytes.toMap()
+                    val activePath = workspaceActivePathRef
+                    val results = withContext(Dispatchers.Default) {
+                        paths.mapNotNull { path ->
+                            val current = currents[path] ?: return@mapNotNull null
+                            val original = originals[path] ?: current
+                            val eng = XmlTimecycleEngine(original)
+                            if (!original.contentEquals(current)) {
+                                val saved = XmlTimecycleEngine(current).snapshotParameters().associateBy { it.id }
+                                val edits = eng.snapshotParameters().mapNotNull { param ->
+                                    val prior = saved[param.id]
+                                    if (prior != null && prior.currentRaw != param.currentRaw && prior.tokens.size == param.tokens.size)
+                                        ParamEdit(param.id, param.currentRaw, prior.currentRaw)
+                                    else null
+                                }
+                                if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
+                            }
+                            val count = applyMacroToEngine(eng, macroId)
+                            Triple(path, eng, count)
+                        }
+                    }
+                    for ((path, eng, count) in results) {
+                        if (count > 0) {
+                            workspaceCurrentBytes[path] = eng.exportBytes()
+                            workspaceModCounts[path] = eng.modifiedCount()
+                            if (path == activePath) engine = eng
+                        }
+                    }
+                    _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
+                    syncStateFromEngine(status = "Macro: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
+                    persistSessionAsync()
+                } catch (err: kotlinx.coroutines.CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Macro workspace gagal.") }
+                } finally {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
+            }
+            return
+        }
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.Default) {
+                applyMacroToEngine(e, macroId)
             }
             _uiState.update { it.copy(isBatchSheetOpen = false) }
             syncStateFromEngine(
