@@ -702,7 +702,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun switchWorkspaceFile(path: String) {
-        if (path == workspaceActivePathRef || path !in workspaceCurrentBytes) return
+        if (_uiState.value.isLoading || path == workspaceActivePathRef || path !in workspaceCurrentBytes) return
         viewModelScope.launch {
             flushActiveEngineToWorkspace()
             workspaceActivePathRef = path
@@ -832,7 +832,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val path = workspaceActivePathRef ?: return
         val e = engine ?: return
         if (path !in workspaceCurrentBytes) return
-        workspaceCurrentBytes[path] = e.exportBytes()
+        val bytes = e.exportBytes()
+        if (workspaceCurrentBytes[path]?.contentEquals(bytes) != true) workspaceCurrentBytes[path] = bytes
         workspaceModCounts[path] = e.modifiedCount()
         _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
     }
@@ -1093,6 +1094,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(isBatchSheetOpen = false) }
     }
 
+    private data class WorkspaceBatchResult(
+        val path: String,
+        val bytes: ByteArray,
+        val modifiedCount: Int,
+        val changedCount: Int,
+        val activeEngine: XmlTimecycleEngine?,
+    )
+
     fun executeBatchEdit(
         scope: BatchTargetScope,
         slotIndices: Set<Int>,
@@ -1164,19 +1173,20 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 activeSlotIndex = state.activeSlotIndex,
                                 tintRgb = tintRgb,
                             )
-                            Triple(path, eng, count)
+                            if (count > 0) {
+                                WorkspaceBatchResult(path, eng.exportBytes(), eng.modifiedCount(), count,
+                                    if (path == activePath) eng else null)
+                            } else null
                         }
                     }
-                    for ((path, eng, count) in results) {
-                        if (count > 0) {
-                            workspaceCurrentBytes[path] = eng.exportBytes()
-                            workspaceModCounts[path] = eng.modifiedCount()
-                            if (path == activePath) engine = eng
-                        }
+                    for (result in results) {
+                        workspaceCurrentBytes[result.path] = result.bytes
+                        workspaceModCounts[result.path] = result.modifiedCount
+                        result.activeEngine?.let { engine = it }
                     }
                     recordWorkspaceBatch(currents, paths)
                     _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
-                    syncStateFromEngine(status = "Batch: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
+                    syncStateFromEngine(status = "Batch: ${results.size} file, ${results.sumOf { it.changedCount }} parameter diubah")
                     persistSessionAsync()
                 } catch (err: kotlinx.coroutines.CancellationException) {
                     throw err
@@ -1289,19 +1299,20 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
                             }
                             val count = applyMacroToEngine(eng, macroId)
-                            Triple(path, eng, count)
+                            if (count > 0) {
+                                WorkspaceBatchResult(path, eng.exportBytes(), eng.modifiedCount(), count,
+                                    if (path == activePath) eng else null)
+                            } else null
                         }
                     }
-                    for ((path, eng, count) in results) {
-                        if (count > 0) {
-                            workspaceCurrentBytes[path] = eng.exportBytes()
-                            workspaceModCounts[path] = eng.modifiedCount()
-                            if (path == activePath) engine = eng
-                        }
+                    for (result in results) {
+                        workspaceCurrentBytes[result.path] = result.bytes
+                        workspaceModCounts[result.path] = result.modifiedCount
+                        result.activeEngine?.let { engine = it }
                     }
                     recordWorkspaceBatch(currents, paths)
                     _uiState.update { it.copy(isBatchSheetOpen = false, workspaceFiles = buildWorkspaceFileItems()) }
-                    syncStateFromEngine(status = "Macro: ${results.count { it.third > 0 }} file, ${results.sumOf { it.third }} parameter diubah")
+                    syncStateFromEngine(status = "Macro: ${results.size} file, ${results.sumOf { it.changedCount }} parameter diubah")
                     persistSessionAsync()
                 } catch (err: kotlinx.coroutines.CancellationException) {
                     throw err
