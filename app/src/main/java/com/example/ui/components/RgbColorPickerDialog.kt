@@ -75,13 +75,6 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
-private enum class ColorApplyScope(val label: String) {
-    ACTIVE("Slot ini"),
-    DAY("Siang 07-16"),
-    SUNSET("Senja 18-20"),
-    NIGHT("Malam 21-05"),
-    ALL("Semua 13"),
-}
 
 private val CinematicPresets = listOf(
     Color(0xFFFFB347),
@@ -121,7 +114,9 @@ fun RgbColorPickerSheet(
     var hexInput by remember(colorGroup.id, activeSlotIndex) {
         mutableStateOf(ColorMath.rgbToHex(initialTriple.first, initialTriple.second, initialTriple.third))
     }
-    var scope by remember { mutableStateOf(ColorApplyScope.ACTIVE) }
+    var selectedSlots by remember(colorGroup.id, activeSlotIndex, colorGroup.slotCount) {
+        mutableStateOf(setOf(activeSlotIndex.coerceIn(0, (colorGroup.slotCount - 1).coerceAtLeast(0))))
+    }
 
     fun syncFromRgb(nr: Float, ng: Float, nb: Float) {
         red = nr.coerceIn(0f, 1f)
@@ -317,16 +312,20 @@ fun RgbColorPickerSheet(
 
             if (!colorGroup.isInlineVector && colorGroup.slotCount > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Terapkan ke Rentang Waktu", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Text("Terapkan ke Slot Waktu (${selectedSlots.size}/${colorGroup.slotCount})", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { selectedSlots = (0 until colorGroup.slotCount).toSet() }) { Text("Pilih Semua") }
+                        OutlinedButton(onClick = { selectedSlots = emptySet() }) { Text("Hapus Pilihan") }
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        ColorApplyScope.entries.forEach { item ->
+                        (0 until colorGroup.slotCount).forEach { item ->
                             FilterChip(
-                                selected = scope == item,
-                                onClick = { scope = item },
-                                label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
+                                selected = item in selectedSlots,
+                                onClick = { selectedSlots = if (item in selectedSlots) selectedSlots - item else selectedSlots + item },
+                                label = { Text(GtaTimeSlots.labelFor(item, colorGroup.slotCount), style = MaterialTheme.typography.labelSmall) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = SunsetAmber,
                                     selectedLabelColor = ObsidianBg,
@@ -353,14 +352,11 @@ fun RgbColorPickerSheet(
                     onClick = {
                         val targets = when {
                             colorGroup.isInlineVector || colorGroup.slotCount == 1 -> setOf(0)
-                            scope == ColorApplyScope.ACTIVE -> setOf(activeSlotIndex)
-                            scope == ColorApplyScope.DAY -> GtaTimeSlots.DAY_INDICES
-                            scope == ColorApplyScope.SUNSET -> GtaTimeSlots.SUNSET_INDICES
-                            scope == ColorApplyScope.NIGHT -> GtaTimeSlots.NIGHT_INDICES
-                            else -> (0 until colorGroup.slotCount).toSet()
+                            else -> selectedSlots
                         }
                         onApply(red, green, blue, targets)
                     },
+                    enabled = colorGroup.isInlineVector || colorGroup.slotCount == 1 || selectedSlots.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
                     modifier = Modifier.weight(1.6f).testTag("color_picker_apply"),
                 ) {
