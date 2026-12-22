@@ -801,6 +801,13 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setBatchWorkspaceTargets(paths: Set<String>) {
+        if (_uiState.value.isLoading) return
+        workspaceSelected.clear()
+        workspaceSelected.addAll(paths.filter { it in workspaceCurrentBytes && it.endsWith(".xml", true) })
+        _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
+    }
+
     fun toggleWorkspaceFileSelected(path: String) {
         if (path in workspaceSelected) workspaceSelected.remove(path) else workspaceSelected.add(path)
         _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
