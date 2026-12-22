@@ -1215,10 +1215,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         opType: BatchOpType,
         numericArg: Double,
         tintRgb: Triple<Float, Float, Float>,
+        categories: Set<com.example.core.ParameterCategory> = emptySet(),
     ) {
         val e = engine ?: return
         val state = _uiState.value
-        val targets = when (scope) {
+        val scopeTargets = when (scope) {
             BatchTargetScope.ALL -> state.parameters.map { it.id }.toSet()
             BatchTargetScope.SELECTED -> state.selectedParamIds
             BatchTargetScope.FILTERED -> state.filteredParameters.map { it.id }.toSet()
@@ -1230,6 +1231,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        val targets = state.parameters.filter { it.id in scopeTargets && (categories.isEmpty() || it.category in categories) }.map { it.id }.toSet()
         if (targets.isEmpty() || slotIndices.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Pilih minimal 1 parameter dan 1 slot waktu.") }
             return
@@ -1265,7 +1267,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
                             }
                             val ids = eng.snapshotParameters().filter { param ->
-                                if (scope == BatchTargetScope.ALL) true
+                                if (categories.isNotEmpty() && param.category !in categories) false
+                                else if (scope == BatchTargetScope.ALL) true
                                 else if (path == activePath) param.id in targets
                                 else param.tagName in selectedTags
                             }.map { it.id }
