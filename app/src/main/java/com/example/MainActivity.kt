@@ -576,13 +576,9 @@ private fun StudioTopBar(
                 }
             }
             Text(
-                text = if (state.isRpfOpen) {
-                    "${state.rpfArchiveName} / ${state.filename}"
-                } else {
-                    "${state.filename} • ${state.totalCount} param"
-                },
+                text = "${state.filename} • ${state.totalCount} param",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                color = if (state.isRpfOpen) PacificCyan else TextSecondary,
+                color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -675,7 +671,7 @@ private fun AnimatedTabContent(
                 onOpenMultiXml = onOpenMultiXml,
                 onOpenZip = onOpenZip,
                 onSaveDirectNow = viewModel::saveDirectNow,
-                onExportXml = { viewModel.prepareExport(backupOriginal = false, exportRpf = false) },
+                onExportXml = { viewModel.prepareExport(backupOriginal = false) },
                 onExportWorkspaceZip = viewModel::exportWorkspaceZip,
                 onSwitchWorkspaceFile = viewModel::switchWorkspaceFile,
                 onToggleWorkspaceFileSelected = viewModel::toggleWorkspaceFileSelected,
@@ -704,8 +700,6 @@ private fun TabIcon(tab: StudioTab, selected: Boolean) {
 private fun activeSceneBadge(state: TimecycleUiState): String {
     return if (state.isTemplate) {
         TimecycleTemplates.all.find { it.id == state.activeTemplateId }?.title ?: "PRESET"
-    } else if (state.isRpfOpen) {
-        "RPF • " + state.filename.substringBeforeLast('.').take(8).uppercase()
     } else {
         state.filename.substringBeforeLast('.').take(12).uppercase()
     }
