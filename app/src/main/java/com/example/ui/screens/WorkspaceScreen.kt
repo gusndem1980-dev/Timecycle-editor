@@ -74,10 +74,8 @@ fun WorkspaceScreen(
     state: TimecycleUiState,
     onOpenMultiXml: () -> Unit,
     onOpenZip: () -> Unit,
-    onOpenRpfBrowser: () -> Unit,
     onSaveDirectNow: () -> Unit,
     onExportXml: () -> Unit,
-    onExportRpf: () -> Unit,
     onExportWorkspaceZip: () -> Unit,
     onSwitchWorkspaceFile: (String) -> Unit,
     onToggleWorkspaceFileSelected: (String) -> Unit,
@@ -185,15 +183,7 @@ fun WorkspaceScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (state.isRpfOpen) {
-                            OutlinedButton(
-                                onClick = onOpenRpfBrowser,
-                                modifier = Modifier.weight(1f).testTag("browse_rpf_button"),
-                            ) {
-                                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(" Isi RPF")
-                            }
-                        } else if (state.hasMultiWorkspace) {
+                        if (state.hasMultiWorkspace) {
                             Button(
                                 onClick = onExportWorkspaceZip,
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldLive, contentColor = ObsidianBg),
@@ -223,15 +213,7 @@ fun WorkspaceScreen(
                                 modifier = Modifier.weight(1f).testTag("save_direct_button"),
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(if (state.isRpfOpen) " Simpan ke RPF" else " Simpan Langsung")
-                            }
-                            if (state.isRpfOpen) {
-                                OutlinedButton(
-                                    onClick = onExportRpf,
-                                    modifier = Modifier.weight(1f).testTag("export_rpf_button"),
-                                ) {
-                                    Text("Salin RPF")
-                                }
+                                Text(" Simpan Langsung")
                             }
                         }
                     }
@@ -245,7 +227,7 @@ fun WorkspaceScreen(
                             modifier = Modifier.weight(1f).testTag("backup_xml_button"),
                         ) {
                             Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(if (state.isRpfOpen) " Backup RPF" else " Backup Asli")
+                            Text(" Backup Asli")
                         }
                         OutlinedButton(
                             onClick = onRestoreOriginal,
@@ -421,13 +403,13 @@ fun WorkspaceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Save Langsung ke File / RPF", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            Text("Auto-Save Langsung ke File XML", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             val statusText = when (state.autoSaveStatus) {
                                 AutoSaveStatus.SAVED -> "Tersimpan otomatis ${state.lastSavedTimeLabel.orEmpty()}"
                                 AutoSaveStatus.SAVING -> "Menyimpan perubahan…"
                                 AutoSaveStatus.ERROR -> "Gagal menulis langsung — gunakan Ekspor"
                                 AutoSaveStatus.DISABLED -> "Mati (simpan manual)"
-                                AutoSaveStatus.IDLE -> if (state.hasWritableSourceUri) "Aktif • debounce 0.6 dtk" else "Buka XML/RPF dari penyimpanan untuk aktif"
+                                AutoSaveStatus.IDLE -> if (state.hasWritableSourceUri) "Aktif • debounce 0.6 dtk" else "Buka XML dari penyimpanan untuk aktif"
                             }
                             Text(
                                 text = statusText,
