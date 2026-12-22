@@ -98,7 +98,6 @@ import com.example.ui.components.BatchEditSheet
 import com.example.ui.components.GtaPreviewCanvas
 import com.example.ui.components.ParameterEditSheet
 import com.example.ui.components.RgbColorPickerSheet
-import com.example.ui.components.RpfBrowserSheet
 import com.example.ui.components.TimeSlotScrubber
 import com.example.ui.screens.ColorsScreen
 import com.example.ui.screens.ParametersScreen
@@ -487,16 +486,6 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
         )
     }
 
-    if (state.isRpfBrowserOpen) {
-        RpfBrowserSheet(
-            archiveName = state.rpfArchiveName,
-            encryptionLabel = state.rpfEncryptionLabel,
-            entries = state.rpfEntries,
-            activeEntryIndex = state.rpfActiveEntryIndex,
-            onSelectEntry = { item -> viewModel.selectRpfEntry(item, closeSheet = true) },
-            onDismiss = viewModel::closeRpfBrowser,
-        )
-    }
 
     state.errorMessage?.let { msg ->
         AlertDialog(
@@ -685,10 +674,8 @@ private fun AnimatedTabContent(
                 state = state,
                 onOpenMultiXml = onOpenMultiXml,
                 onOpenZip = onOpenZip,
-                onOpenRpfBrowser = viewModel::openRpfBrowser,
                 onSaveDirectNow = viewModel::saveDirectNow,
                 onExportXml = { viewModel.prepareExport(backupOriginal = false, exportRpf = false) },
-                onExportRpf = { viewModel.prepareExport(backupOriginal = false, exportRpf = true) },
                 onExportWorkspaceZip = viewModel::exportWorkspaceZip,
                 onSwitchWorkspaceFile = viewModel::switchWorkspaceFile,
                 onToggleWorkspaceFileSelected = viewModel::toggleWorkspaceFileSelected,
