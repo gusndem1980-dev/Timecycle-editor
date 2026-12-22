@@ -143,7 +143,13 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showRestoreConfirm by remember { mutableStateOf(false) }
 
-    val openDocLauncher = rememberLauncherForActivityResult(
+    val openMultiDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.openDocumentsFromUris(uris)
+    }
+
+    val openZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) viewModel.openDocumentFromUri(uri)
@@ -257,7 +263,18 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                     AnimatedTabContent(
                         state = state,
                         viewModel = viewModel,
-                        onOpenFile = { openDocLauncher.launch(arrayOf("*/*")) },
+                        onOpenMultiXml = { openMultiDocLauncher.launch(arrayOf("text/xml", "application/xml", "*/*")) },
+                        onOpenZip = {
+                            openZipLauncher.launch(
+                                arrayOf(
+                                    "application/zip",
+                                    "application/x-zip-compressed",
+                                    "application/x-zip",
+                                    "application/octet-stream",
+                                    "*/*",
+                                ),
+                            )
+                        },
                         onRequestRestore = { showRestoreConfirm = true },
                         modifier = Modifier.weight(1f),
                     )
@@ -384,7 +401,18 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                     AnimatedTabContent(
                         state = state,
                         viewModel = viewModel,
-                        onOpenFile = { openDocLauncher.launch(arrayOf("*/*")) },
+                        onOpenMultiXml = { openMultiDocLauncher.launch(arrayOf("text/xml", "application/xml", "*/*")) },
+                        onOpenZip = {
+                            openZipLauncher.launch(
+                                arrayOf(
+                                    "application/zip",
+                                    "application/x-zip-compressed",
+                                    "application/x-zip",
+                                    "application/octet-stream",
+                                    "*/*",
+                                ),
+                            )
+                        },
                         onRequestRestore = { showRestoreConfirm = true },
                         modifier = Modifier.weight(1f),
                     )
@@ -593,7 +621,8 @@ private fun StudioTopBar(
 private fun AnimatedTabContent(
     state: TimecycleUiState,
     viewModel: TimecycleViewModel,
-    onOpenFile: () -> Unit,
+    onOpenMultiXml: () -> Unit,
+    onOpenZip: () -> Unit,
     onRequestRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -615,6 +644,7 @@ private fun AnimatedTabContent(
             StudioTab.STUDIO -> StudioScreen(
                 state = state,
                 onSelectTemplate = viewModel::loadTemplate,
+                onApplyPresetToWorkspace = viewModel::applyPresetToSelectedWorkspaceFiles,
                 onOpenColorKeyword = viewModel::openColorPickerByKeyword,
                 onUpdateScalar = viewModel::updateScalarByKeyword,
                 onOpenBatchEdit = viewModel::openBatchSheet,
@@ -644,11 +674,16 @@ private fun AnimatedTabContent(
             )
             StudioTab.WORKSPACE -> WorkspaceScreen(
                 state = state,
-                onOpenFile = onOpenFile,
+                onOpenMultiXml = onOpenMultiXml,
+                onOpenZip = onOpenZip,
                 onOpenRpfBrowser = viewModel::openRpfBrowser,
                 onSaveDirectNow = viewModel::saveDirectNow,
                 onExportXml = { viewModel.prepareExport(backupOriginal = false, exportRpf = false) },
                 onExportRpf = { viewModel.prepareExport(backupOriginal = false, exportRpf = true) },
+                onExportWorkspaceZip = viewModel::exportWorkspaceZip,
+                onSwitchWorkspaceFile = viewModel::switchWorkspaceFile,
+                onToggleWorkspaceFileSelected = viewModel::toggleWorkspaceFileSelected,
+                onApplyWorkspaceSelectionFilter = viewModel::applyWorkspaceSelectionFilter,
                 onBackupOriginal = { viewModel.prepareExport(backupOriginal = true) },
                 onRestoreOriginal = onRequestRestore,
                 onToggleAutoSave = viewModel::toggleAutoSave,

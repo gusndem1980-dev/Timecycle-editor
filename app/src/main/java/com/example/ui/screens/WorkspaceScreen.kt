@@ -2,15 +2,21 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
@@ -18,11 +24,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Difference
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.AutoSaveStatus
+import com.example.core.TargetFileCatalog
+import com.example.core.WorkspaceSelectionFilter
 import com.example.ui.TimecycleUiState
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.ElevatedControl
@@ -55,14 +68,20 @@ import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkspaceScreen(
     state: TimecycleUiState,
-    onOpenFile: () -> Unit,
+    onOpenMultiXml: () -> Unit,
+    onOpenZip: () -> Unit,
     onOpenRpfBrowser: () -> Unit,
     onSaveDirectNow: () -> Unit,
     onExportXml: () -> Unit,
     onExportRpf: () -> Unit,
+    onExportWorkspaceZip: () -> Unit,
+    onSwitchWorkspaceFile: (String) -> Unit,
+    onToggleWorkspaceFileSelected: (String) -> Unit,
+    onApplyWorkspaceSelectionFilter: (WorkspaceSelectionFilter) -> Unit,
     onBackupOriginal: () -> Unit,
     onRestoreOriginal: () -> Unit,
     onToggleAutoSave: () -> Unit,
@@ -103,10 +122,10 @@ fun WorkspaceScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (state.isRpfOpen) {
-                                    "RPF: ${state.rpfArchiveName} • ${state.rpfEntries.size} file"
-                                } else {
-                                    "<${state.rootTagName}> • ${state.totalCount} parameter • ${state.colorGroups.size} grup RGB"
+                                text = when {
+                                    state.isRpfOpen -> "RPF: ${state.rpfArchiveName} • ${state.rpfEntries.size} file"
+                                    state.hasMultiWorkspace -> "${state.workspaceFiles.size} XML dimuat • ${state.totalCount} param aktif"
+                                    else -> "<${state.rootTagName}> • ${state.totalCount} parameter • ${state.colorGroups.size} grup RGB"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
@@ -126,6 +145,7 @@ fun WorkspaceScreen(
                                 text = when {
                                     state.isRpfOpen -> "RPF7 OPEN"
                                     state.isTemplate -> "PRESET"
+                                    state.isModifierFile -> "MODIFIER"
                                     else -> "XML ASLI"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -144,31 +164,51 @@ fun WorkspaceScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Button(
-                            onClick = onOpenFile,
+                            onClick = onOpenMultiXml,
                             colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
                             modifier = Modifier.weight(1f).testTag("open_xml_button"),
                         ) {
                             Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(" Buka XML/RPF")
+                            Text(" Multi XML")
                         }
+                        Button(
+                            onClick = onOpenZip,
+                            colors = ButtonDefaults.buttonColors(containerColor = PacificCyan, contentColor = ObsidianBg),
+                            modifier = Modifier.weight(1f).testTag("open_zip_button"),
+                        ) {
+                            Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(" Impor ZIP")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (state.isRpfOpen) {
-                            Button(
+                            OutlinedButton(
                                 onClick = onOpenRpfBrowser,
-                                colors = ButtonDefaults.buttonColors(containerColor = PacificCyan, contentColor = ObsidianBg),
                                 modifier = Modifier.weight(1f).testTag("browse_rpf_button"),
                             ) {
-                                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(" Isi RPF")
                             }
-                        } else {
+                        } else if (state.hasMultiWorkspace) {
                             Button(
-                                onClick = onExportXml,
-                                colors = ButtonDefaults.buttonColors(containerColor = PacificCyan, contentColor = ObsidianBg),
-                                modifier = Modifier.weight(1f).testTag("export_xml_button"),
+                                onClick = onExportWorkspaceZip,
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldLive, contentColor = ObsidianBg),
+                                modifier = Modifier.weight(1f).testTag("export_workspace_zip_button"),
                             ) {
-                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(" Ekspor XML")
+                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(" Ekspor ZIP")
                             }
+                        }
+                        OutlinedButton(
+                            onClick = onExportXml,
+                            modifier = Modifier.weight(1f).testTag("export_xml_button"),
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(" Ekspor XML")
                         }
                     }
 
@@ -214,6 +254,149 @@ fun WorkspaceScreen(
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text(" Pulihkan")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 21-Target Multi-XML / ZIP Workspace Card
+        if (state.hasMultiWorkspace) {
+            item(key = "workspace_21_card") {
+                val matchedTotal = state.workspaceWeatherMatched + state.workspaceModifierMatched
+                val isComplete = matchedTotal == TargetFileCatalog.TOTAL_TARGET_COUNT && state.workspaceMissingTargets.isEmpty()
+                Surface(
+                    color = GunmetalCard,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isComplete) EmeraldLive.copy(alpha = 0.5f) else SunsetAmber.copy(alpha = 0.5f),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Daftar Target 21 XML", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(
+                                    text = "$matchedTotal/21 acuan (${state.workspaceWeatherMatched}/17 Weather • ${state.workspaceModifierMatched}/4 Modifier)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isComplete) EmeraldLive else SunsetAmber,
+                                )
+                            }
+                            Text(
+                                text = "${state.selectedWorkspaceCount}/${state.workspaceFiles.size}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                                color = PacificCyan,
+                            )
+                        }
+
+                        if (state.workspaceMissingTargets.isNotEmpty()) {
+                            Text(
+                                text = "Belum ada: ${state.workspaceMissingTargets.take(5).joinToString(", ")}" +
+                                    if (state.workspaceMissingTargets.size > 5) " +${state.workspaceMissingTargets.size - 5} lagi" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                            )
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            WorkspaceSelectionFilter.entries.forEach { f ->
+                                Surface(
+                                    color = ElevatedControl,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onApplyWorkspaceSelectionFilter(f) },
+                                ) {
+                                    Text(
+                                        text = f.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (f == WorkspaceSelectionFilter.NONE) TextSecondary else PacificCyan,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 300.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.workspaceFiles.forEach { item ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                item.isActive -> SunsetAmber.copy(alpha = 0.16f)
+                                                item.isSelected -> ElevatedControl.copy(alpha = 0.65f)
+                                                else -> Color.Transparent
+                                            },
+                                        )
+                                        .clickable { onSwitchWorkspaceFile(item.path) }
+                                        .padding(end = 8.dp),
+                                ) {
+                                    Checkbox(
+                                        checked = item.isSelected,
+                                        onCheckedChange = { onToggleWorkspaceFileSelected(item.path) },
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.filename,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = if (item.isActive) FontWeight.Bold else FontWeight.Normal,
+                                            ),
+                                            color = if (item.isActive) SunsetAmber else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (item.modifiedCount > 0) {
+                                        Surface(
+                                            color = SunsetAmber.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.padding(end = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = "EDIT",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SunsetAmber,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        color = if (item.kind == TargetFileCatalog.TargetKind.MODIFIER) {
+                                            PacificCyan.copy(alpha = 0.14f)
+                                        } else {
+                                            SunsetAmber.copy(alpha = 0.14f)
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Text(
+                                            text = if (item.kind == TargetFileCatalog.TargetKind.MODIFIER) "MOD" else "WTH",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                            color = if (item.kind == TargetFileCatalog.TargetKind.MODIFIER) PacificCyan else SunsetAmber,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -12,16 +12,21 @@ import com.example.core.BatchTargetScope
 import com.example.core.ColorMath
 import com.example.core.CompareMode
 import com.example.core.DiffEntry
+import com.example.core.GlobalBatch
 import com.example.core.GtaTimeSlots
 import com.example.core.ParamEdit
 import com.example.core.ParameterCategory
 import com.example.core.ParameterItem
+import com.example.core.PresetGradingEngine
 import com.example.core.PreviewSceneState
 import com.example.core.RgbColorGroup
 import com.example.core.Rpf7Archive
 import com.example.core.SessionStorage
+import com.example.core.TargetFileCatalog
 import com.example.core.TimecycleTemplate
 import com.example.core.TimecycleTemplates
+import com.example.core.WorkspaceFileItem
+import com.example.core.WorkspaceSelectionFilter
 import com.example.core.XmlTimecycleEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,8 +100,19 @@ data class TimecycleUiState(
     val autoSaveStatus: AutoSaveStatus = AutoSaveStatus.IDLE,
     val lastSavedTimeLabel: String? = null,
     val hasAutoBackup: Boolean = false,
+    // Multi-file / 21-target XML & ZIP Workspace
+    val workspaceFiles: List<WorkspaceFileItem> = emptyList(),
+    val workspaceActivePath: String? = null,
+    val workspaceArchiveName: String? = null,
+    val workspaceWeatherMatched: Int = 0,
+    val workspaceModifierMatched: Int = 0,
+    val workspaceMissingTargets: List<String> = emptyList(),
+    val activePresetGradeId: String? = null,
     val dataVersion: Int = 0,
 ) {
+    val selectedWorkspaceCount: Int get() = workspaceFiles.count { it.isSelected }
+    val hasMultiWorkspace: Boolean get() = workspaceFiles.isNotEmpty()
+    val isModifierFile: Boolean get() = rootTagName == "timecycle_modifier_data"
     val filteredParameters: List<ParameterItem>
         get() {
             val q = searchQuery.trim()
@@ -136,6 +152,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     private var hasBackedUpCurrentUri = false
     private var cycleJob: Job? = null
     private var autoSaveJob: Job? = null
+    // Multi-file workspace backing maps (keyed by entry path)
+    private val workspaceOriginalBytes = LinkedHashMap<String, ByteArray>()
+    private val workspaceCurrentBytes = LinkedHashMap<String, ByteArray>()
+    private val workspaceKinds = LinkedHashMap<String, TargetFileCatalog.TargetKind?>()
+    private val workspaceModCounts = LinkedHashMap<String, Int>()
+    private val workspaceSelected = LinkedHashSet<String>()
+    private var workspaceActivePathRef: String? = null
+    private var workspaceArchiveNameRef: String? = null
 
     private val _uiState = MutableStateFlow(TimecycleUiState(isLoading = true))
     val uiState: StateFlow<TimecycleUiState> = _uiState.asStateFlow()
@@ -304,11 +328,18 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun loadTemplate(template: TimecycleTemplate) {
+        val current = _uiState.value
+        // CRITICAL: Never overwrite an imported user XML / RPF / ZIP file with a synthetic template!
+        if (!current.isTemplate) {
+            applyPresetGrade(template.id)
+            return
+        }
         viewModelScope.launch {
             autoSaveJob?.cancel()
             activeRpf = null
             sourceUri = null
             hasBackedUpCurrentUri = false
+            clearWorkspaceState()
             loadBytesInternal(
                 bytes = template.xmlContent.toByteArray(Charsets.UTF_8),
                 filename = template.filename,
@@ -327,61 +358,191 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     hasWritableSourceUri = false,
                     autoSaveStatus = AutoSaveStatus.IDLE,
                     hasAutoBackup = false,
+                    activePresetGradeId = null,
                 )
             }
             persistSession()
         }
     }
 
-    fun openDocumentFromUri(uri: Uri) {
+    /**
+     * Non-destructively grade the currently imported XML file in-place using real GTA V tags.
+     * Preserves comments, attributes, regions, modifiers, untouched tags, and formatting.
+     */
+    fun applyPresetGrade(profileId: String) {
+        val e = engine ?: return
+        val profile = PresetGradingEngine.byId(profileId) ?: return
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.Default) {
+                val edits = PresetGradingEngine.computeEditsForEngine(e, profile)
+                if (edits.isNotEmpty()) {
+                    e.applyEditsAtomic("Grade: ${profile.title}", edits)
+                }
+                edits.size
+            }
+            _uiState.update {
+                it.copy(
+                    activePresetGradeId = profile.id,
+                    activeSourceNote = if (count > 0) {
+                        "${profile.sourceNote} • $count param diedit non-destruktif (file asli tetap utuh)"
+                    } else {
+                        "Tidak ada tag cocok untuk ${profile.title} pada file ini"
+                    },
+                )
+            }
+            syncStateFromEngine(
+                status = if (count > 0) "Preset ${profile.title} diterapkan ke XML impor ($count param)"
+                else "Preset ${profile.title}: tidak ada parameter cocok",
+            )
+            flushActiveEngineToWorkspace()
+            persistSessionAsync()
+            scheduleAutoSave()
+        }
+    }
+
+    fun applyPresetToSelectedWorkspaceFiles(profileId: String) {
+        val profile = PresetGradingEngine.byId(profileId) ?: return
+        if (workspaceOriginalBytes.isEmpty()) {
+            applyPresetGrade(profileId)
+            return
+        }
+        val targets = workspaceSelected.toSet()
+        if (targets.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Pilih minimal 1 file XML pada daftar Target 21 File.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            flushActiveEngineToWorkspace()
+            val result = withContext(Dispatchers.Default) {
+                GlobalBatch.applyPreset(
+                    currentFiles = workspaceCurrentBytes,
+                    originalFiles = workspaceOriginalBytes,
+                    names = targets,
+                    profile = profile,
+                    includeWeather = true,
+                    includeModifiers = true,
+                )
+            }
+            workspaceCurrentBytes.clear()
+            workspaceCurrentBytes.putAll(result.files)
+            for (path in targets) {
+                val orig = workspaceOriginalBytes[path]
+                val cur = workspaceCurrentBytes[path]
+                if (orig != null && cur != null) {
+                    workspaceModCounts[path] = if (orig.contentEquals(cur)) 0 else {
+                        runCatching { XmlTimecycleEngine(cur) }.getOrNull()?.let {
+                            if (path == workspaceActivePathRef) result.changedValues else 1
+                        } ?: 1
+                    }
+                }
+            }
+            // Refresh active file engine with its updated bytes while keeping originalBytes as diff baseline
+            val activePath = workspaceActivePathRef
+            if (activePath != null && activePath in targets) {
+                val orig = workspaceOriginalBytes[activePath]
+                val cur = workspaceCurrentBytes[activePath]
+                if (orig != null && cur != null) {
+                    val freshEngine = withContext(Dispatchers.Default) {
+                        runCatching {
+                            val eng = XmlTimecycleEngine(orig)
+                            val edits = PresetGradingEngine.computeEditsForEngine(eng, profile)
+                            if (edits.isNotEmpty()) eng.applyEditsAtomic("Preset: ${profile.title}", edits)
+                            eng
+                        }.getOrNull()
+                    }
+                    if (freshEngine != null) {
+                        engine = freshEngine
+                        workspaceModCounts[activePath] = freshEngine.modifiedCount()
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    activePresetGradeId = profile.id,
+                    workspaceFiles = buildWorkspaceFileItems(),
+                )
+            }
+            syncStateFromEngine(
+                status = "Preset ${profile.title} diterapkan ke ${result.changedFiles} file (${result.changedValues} param)",
+            )
+            persistSessionAsync()
+        }
+    }
+
+    fun openDocumentFromUri(uri: Uri) = openDocumentsFromUris(listOf(uri))
+
+    fun openDocumentsFromUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
             autoSaveJob?.cancel()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = withContext(Dispatchers.IO) {
+            val loadedList = withContext(Dispatchers.IO) {
                 runCatching {
                     val cr = getApplication<Application>().contentResolver
-                    runCatching {
-                        cr.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                        )
-                    }
-                    val name = cr.query(uri, null, null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (idx >= 0) c.getString(idx) else null
-                        } else null
-                    } ?: "timecycle.xml"
-                    val bytes = cr.openInputStream(uri)?.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(16384)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            require(out.size() + n <= MAX_FILE_BYTES) {
-                                "Ukuran file melebihi batas 96 MB."
-                            }
-                            out.write(buf, 0, n)
+                    uris.map { uri ->
+                        runCatching {
+                            cr.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            )
                         }
-                        out.toByteArray()
-                    } ?: error("Tidak dapat membaca file dari penyimpanan.")
-                    name to bytes
+                        val name = cr.query(uri, null, null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) c.getString(idx) else null
+                            } else null
+                        } ?: "timecycle.xml"
+                        val bytes = cr.openInputStream(uri)?.use { input ->
+                            val out = ByteArrayOutputStream()
+                            val buf = ByteArray(16384)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                require(out.size() + n <= MAX_FILE_BYTES) {
+                                    "Ukuran file melebihi batas 96 MB."
+                                }
+                                out.write(buf, 0, n)
+                            }
+                            out.toByteArray()
+                        } ?: error("Tidak dapat membaca file '$name' dari penyimpanan.")
+                        Triple(uri, name, bytes)
+                    }
                 }
             }
-            result.onSuccess { (name, bytes) ->
-                val isRpf = name.endsWith(".rpf", ignoreCase = true) || looksLikeRpf7(bytes)
-                if (isRpf) {
-                    openRpfArchive(uri, name, bytes)
-                } else {
+
+            loadedList.onSuccess { items ->
+                val first = items.first()
+                // Single RPF7 archive
+                if (items.size == 1 && (first.second.endsWith(".rpf", ignoreCase = true) || looksLikeRpf7(first.third))) {
+                    clearWorkspaceState()
+                    openRpfArchive(first.first, first.second, first.third)
+                    return@onSuccess
+                }
+                // Single ZIP archive -> extract all XMLs into multi-file workspace
+                if (items.size == 1 && (first.second.endsWith(".zip", ignoreCase = true) || looksLikeZip(first.third))) {
+                    openZipIntoWorkspace(first.second, first.third)
+                    return@onSuccess
+                }
+                // Multiple files (or single XML file)
+                val xmlItems = items.filter { !it.second.endsWith(".rpf", true) && !it.second.endsWith(".zip", true) }
+                if (xmlItems.isEmpty()) {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = "Tidak ada file XML valid yang dipilih.") }
+                    return@onSuccess
+                }
+                if (xmlItems.size == 1) {
+                    val (uri, name, bytes) = xmlItems.first()
                     activeRpf = null
                     sourceUri = uri
                     hasBackedUpCurrentUri = false
+                    clearWorkspaceState()
                     val ok = loadBytesInternal(
                         bytes = bytes,
                         filename = name,
                         isTemplate = false,
                         templateId = "",
-                        sourceNote = "File XML SAF • Auto-Save langsung",
+                        sourceNote = "File XML Asli • Auto-Save langsung • Edit preset non-destruktif",
                         initialSlot = 8,
                     )
                     if (ok) {
@@ -395,10 +556,18 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 hasWritableSourceUri = true,
                                 autoSaveStatus = if (it.autoSaveEnabled) AutoSaveStatus.IDLE else AutoSaveStatus.DISABLED,
                                 hasAutoBackup = false,
+                                activePresetGradeId = null,
                             )
                         }
                         persistSession()
                     }
+                } else {
+                    // Multi-select XML import into workspace (e.g. 21 target files!)
+                    val entryMap = LinkedHashMap<String, ByteArray>()
+                    for ((_, name, bytes) in xmlItems) {
+                        entryMap[name] = bytes
+                    }
+                    loadEntriesIntoWorkspace(archiveName = null, rawEntries = entryMap)
                 }
             }.onFailure { err ->
                 _uiState.update {
@@ -408,6 +577,236 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun openZipIntoWorkspace(archiveName: String, zipBytes: ByteArray) {
+        val readRes = withContext(Dispatchers.IO) {
+            runCatching { GlobalBatch.read(zipBytes.inputStream()) }
+        }
+        readRes.onSuccess { entries ->
+            loadEntriesIntoWorkspace(archiveName = archiveName, rawEntries = entries)
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = err.message ?: "Gagal membaca arsip ZIP '$archiveName'.",
+                )
+            }
+        }
+    }
+
+    private suspend fun loadEntriesIntoWorkspace(archiveName: String?, rawEntries: Map<String, ByteArray>) {
+        activeRpf = null
+        sourceUri = null
+        hasBackedUpCurrentUri = false
+        clearWorkspaceState()
+        workspaceArchiveNameRef = archiveName
+
+        val xmlPaths = TargetFileCatalog.sortPaths(rawEntries.keys.filter { it.endsWith(".xml", true) })
+        if (xmlPaths.isEmpty()) {
+            _uiState.update { it.copy(isLoading = false, errorMessage = "Tidak ada file XML ditemukan.") }
+            return
+        }
+        val detectedKinds = withContext(Dispatchers.Default) {
+            xmlPaths.associateWith { path ->
+                val b = rawEntries[path] ?: return@associateWith null
+                GlobalBatch.detectKind(b) ?: TargetFileCatalog.classifyByName(path)
+            }
+        }
+        // Keep non-XML entries too so ZIP round-trip never drops anything
+        for ((k, v) in rawEntries) {
+            workspaceOriginalBytes[k] = v
+            workspaceCurrentBytes[k] = v
+            if (k.endsWith(".xml", true)) {
+                workspaceKinds[k] = detectedKinds[k]
+                workspaceModCounts[k] = 0
+                workspaceSelected.add(k)
+            }
+        }
+
+        // Prefer w_extrasunny.xml or w_clear.xml or first weather file for immediate visual preview
+        val initialPath = xmlPaths.firstOrNull { TargetFileCatalog.canonicalName(it) == "w_extrasunny.xml" }
+            ?: xmlPaths.firstOrNull { TargetFileCatalog.canonicalName(it) == "w_clear.xml" }
+            ?: xmlPaths.firstOrNull { workspaceKinds[it] == TargetFileCatalog.TargetKind.WEATHER }
+            ?: xmlPaths.first()
+
+        workspaceActivePathRef = initialPath
+        val coverage = TargetFileCatalog.computeCoverage(xmlPaths)
+        val ok = loadBytesInternal(
+            bytes = workspaceCurrentBytes[initialPath]!!,
+            filename = TargetFileCatalog.baseName(initialPath),
+            isTemplate = false,
+            templateId = "",
+            sourceNote = if (archiveName != null) "ZIP: $archiveName (${coverage.totalMatched}/21 target)"
+            else "Multi-XML (${coverage.totalMatched}/21 target)",
+            initialSlot = 8,
+        )
+        _uiState.update {
+            it.copy(
+                isRpfOpen = false,
+                rpfArchiveName = "",
+                rpfEntries = emptyList(),
+                rpfActiveEntryIndex = -1,
+                rpfActiveEntryPath = "",
+                hasWritableSourceUri = false,
+                autoSaveStatus = AutoSaveStatus.IDLE,
+                hasAutoBackup = false,
+                activePresetGradeId = null,
+                workspaceFiles = buildWorkspaceFileItems(),
+                workspaceActivePath = initialPath,
+                workspaceArchiveName = archiveName,
+                workspaceWeatherMatched = coverage.weatherMatched,
+                workspaceModifierMatched = coverage.modifierMatched,
+                workspaceMissingTargets = coverage.missingFiles,
+                statusMessage = if (ok) {
+                    "Dimuat ${xmlPaths.size} XML (${coverage.weatherMatched}/17 Weather • ${coverage.modifierMatched}/4 Modifier)"
+                } else it.statusMessage,
+            )
+        }
+        if (ok) persistSessionAsync()
+    }
+
+    fun switchWorkspaceFile(path: String) {
+        if (path == workspaceActivePathRef || path !in workspaceCurrentBytes) return
+        viewModelScope.launch {
+            flushActiveEngineToWorkspace()
+            workspaceActivePathRef = path
+            val origBytes = workspaceOriginalBytes[path] ?: workspaceCurrentBytes[path]!!
+            val curBytes = workspaceCurrentBytes[path]!!
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val engRes = withContext(Dispatchers.Default) {
+                runCatching {
+                    val eng = XmlTimecycleEngine(origBytes)
+                    if (!origBytes.contentEquals(curBytes)) {
+                        val curEng = XmlTimecycleEngine(curBytes)
+                        val curMap = curEng.snapshotParameters().associateBy { it.id }
+                        val edits = eng.snapshotParameters().mapNotNull { orig ->
+                            val saved = curMap[orig.id]
+                            if (saved != null && saved.currentRaw != orig.currentRaw && saved.tokens.size == orig.tokens.size) {
+                                ParamEdit(orig.id, orig.currentRaw, saved.currentRaw)
+                            } else null
+                        }
+                        if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
+                    }
+                    eng
+                }
+            }
+            engRes.onSuccess { loaded ->
+                engine = loaded
+                workspaceModCounts[path] = loaded.modifiedCount()
+                val slot = _uiState.value.activeSlotIndex.coerceIn(0, GtaTimeSlots.HOURS.lastIndex)
+                val hour = GtaTimeSlots.HOURS[slot].toFloat()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        filename = TargetFileCatalog.baseName(path),
+                        isTemplate = false,
+                        rootTagName = loaded.rootTagName,
+                        groupNames = listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
+                        selectedGroup = TimecycleUiState.ALL_GROUPS,
+                        selectedCategory = ParameterCategory.ALL,
+                        selectedParamIds = emptySet(),
+                        searchQuery = "",
+                        onlyModified = false,
+                        compareOriginal = false,
+                        activeSlotIndex = slot,
+                        previewHour = hour,
+                        workspaceActivePath = path,
+                        workspaceFiles = buildWorkspaceFileItems(),
+                    )
+                }
+                syncStateFromEngine(status = "Aktif: ${TargetFileCatalog.baseName(path)}")
+                persistSessionAsync()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "Gagal membuka '${TargetFileCatalog.baseName(path)}'.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleWorkspaceFileSelected(path: String) {
+        if (path in workspaceSelected) workspaceSelected.remove(path) else workspaceSelected.add(path)
+        _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
+    }
+
+    fun applyWorkspaceSelectionFilter(filter: WorkspaceSelectionFilter) {
+        val xmlKeys = workspaceCurrentBytes.keys.filter { it.endsWith(".xml", true) }
+        workspaceSelected.clear()
+        when (filter) {
+            WorkspaceSelectionFilter.ALL -> workspaceSelected.addAll(xmlKeys)
+            WorkspaceSelectionFilter.WEATHER -> workspaceSelected.addAll(xmlKeys.filter { workspaceKinds[it] == TargetFileCatalog.TargetKind.WEATHER })
+            WorkspaceSelectionFilter.MODIFIER -> workspaceSelected.addAll(xmlKeys.filter { workspaceKinds[it] == TargetFileCatalog.TargetKind.MODIFIER })
+            WorkspaceSelectionFilter.NONE -> Unit
+        }
+        _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
+    }
+
+    fun exportWorkspaceZip() {
+        if (workspaceCurrentBytes.isEmpty()) return
+        viewModelScope.launch {
+            flushActiveEngineToWorkspace()
+            val (bytes, name) = withContext(Dispatchers.Default) {
+                val out = ByteArrayOutputStream()
+                GlobalBatch.write(workspaceCurrentBytes, out)
+                val base = workspaceArchiveNameRef?.removeSuffix(".zip") ?: "timecycle_21_target"
+                out.toByteArray() to "${base}_edited.zip"
+            }
+            _uiState.update {
+                it.copy(
+                    pendingExportBytes = bytes,
+                    pendingExportFilename = name,
+                )
+            }
+        }
+    }
+
+    private fun clearWorkspaceState() {
+        workspaceOriginalBytes.clear()
+        workspaceCurrentBytes.clear()
+        workspaceKinds.clear()
+        workspaceModCounts.clear()
+        workspaceSelected.clear()
+        workspaceActivePathRef = null
+        workspaceArchiveNameRef = null
+        _uiState.update {
+            it.copy(
+                workspaceFiles = emptyList(),
+                workspaceActivePath = null,
+                workspaceArchiveName = null,
+                workspaceWeatherMatched = 0,
+                workspaceModifierMatched = 0,
+                workspaceMissingTargets = emptyList(),
+            )
+        }
+    }
+
+    private fun flushActiveEngineToWorkspace() {
+        val path = workspaceActivePathRef ?: return
+        val e = engine ?: return
+        if (path !in workspaceCurrentBytes) return
+        workspaceCurrentBytes[path] = e.exportBytes()
+        workspaceModCounts[path] = e.modifiedCount()
+        _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
+    }
+
+    private fun buildWorkspaceFileItems(): List<WorkspaceFileItem> {
+        val xmlPaths = TargetFileCatalog.sortPaths(workspaceCurrentBytes.keys.filter { it.endsWith(".xml", true) })
+        return xmlPaths.map { path ->
+            WorkspaceFileItem(
+                path = path,
+                filename = TargetFileCatalog.baseName(path),
+                kind = workspaceKinds[path],
+                isKnownTarget = TargetFileCatalog.isKnownTarget(path),
+                isSelected = path in workspaceSelected,
+                isActive = path == workspaceActivePathRef,
+                modifiedCount = workspaceModCounts[path] ?: 0,
+                sizeBytes = workspaceCurrentBytes[path]?.size ?: 0,
+            )
         }
     }
 
@@ -553,7 +952,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun restoreOriginal() {
         val e = engine ?: return
         viewModelScope.launch {
-            val bytes = e.originalBytes
+            val bytes = workspaceActivePathRef?.let { workspaceOriginalBytes[it] } ?: e.originalBytes
             val current = _uiState.value
             loadBytesInternal(
                 bytes = bytes,
@@ -563,6 +962,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 sourceNote = current.activeSourceNote,
                 initialSlot = current.activeSlotIndex,
             )
+            _uiState.update { it.copy(activePresetGradeId = null) }
+            flushActiveEngineToWorkspace()
             persistSession()
             scheduleAutoSave()
             _uiState.update { it.copy(statusMessage = "Semua nilai dikembalikan ke awal.") }
@@ -572,6 +973,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun undo() {
         val cmd = engine?.undo() ?: return
         syncStateFromEngine(status = "Undo: ${cmd.label}")
+        flushActiveEngineToWorkspace()
         persistSessionAsync()
         scheduleAutoSave()
     }
@@ -579,6 +981,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun redo() {
         val cmd = engine?.redo() ?: return
         syncStateFromEngine(status = "Redo: ${cmd.label}")
+        flushActiveEngineToWorkspace()
         persistSessionAsync()
         scheduleAutoSave()
     }
@@ -588,14 +991,24 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openColorPickerByKeyword(keyword: String) {
-        val cg = _uiState.value.colorGroups.firstOrNull {
-            it.baseName.equals(keyword, ignoreCase = true)
-        } ?: _uiState.value.colorGroups.firstOrNull {
-            it.baseName.contains(keyword, ignoreCase = true)
+        val candidates = colorKeywordAliases(keyword)
+        val cg = candidates.firstNotNullOfOrNull { kw ->
+            _uiState.value.colorGroups.firstOrNull { it.baseName.equals(kw, ignoreCase = true) }
+        } ?: candidates.firstNotNullOfOrNull { kw ->
+            _uiState.value.colorGroups.firstOrNull { it.baseName.contains(kw, ignoreCase = true) }
         }
         if (cg != null) {
             _uiState.update { it.copy(editingColorGroup = cg) }
+        } else {
+            _uiState.update { it.copy(statusMessage = "Grup warna tidak tersedia di file XML ini.") }
         }
+    }
+
+    private fun colorKeywordAliases(keyword: String): List<String> = when (keyword) {
+        "sky_horizon_col" -> listOf("sky_horizon_col", "sky_azimuth_transition_col", "sky_azimuth_east_col", "fog_east_col")
+        "cloud_edge_col" -> listOf("cloud_edge_col", "sky_cloud_mid_col", "sky_cloud_base_col", "sky_small_cloud_col")
+        "water_col" -> listOf("water_col", "water_reflection_col", "postfx_correct_col", "light_dir_col")
+        else -> listOf(keyword)
     }
 
     fun closeColorPicker() {
@@ -616,6 +1029,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             syncStateFromEngine(
                 status = "Warna ${colorGroup.displayLabel} diperbarui (${slotIndices.size} slot)",
             )
+            flushActiveEngineToWorkspace()
             persistSessionAsync()
             scheduleAutoSave()
         }
@@ -641,6 +1055,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             val changed = e.editParameterRaw(paramId, newRaw, "Edit ${e.parameterById(paramId)?.tagName ?: "Param"}")
             if (changed) {
                 syncStateFromEngine(status = "Parameter diperbarui")
+                flushActiveEngineToWorkspace()
                 persistSessionAsync()
                 scheduleAutoSave()
             }
@@ -654,10 +1069,16 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateScalarByKeyword(keyword: String, newValue: Float) {
         val e = engine ?: return
         val state = _uiState.value
-        val param = state.parameters.firstOrNull {
-            it.tagName.equals(keyword, ignoreCase = true)
-        } ?: state.parameters.firstOrNull {
-            it.tagName.contains(keyword, ignoreCase = true)
+        val candidates = when (keyword) {
+            "postfx_saturation" -> listOf("postfx_saturation", "postfx_desaturation")
+            "cloud_density" -> listOf("cloud_density", "sky_cloud_overall_strength", "sky_cloud_density_mult")
+            "light_artificial_ext_mult" -> listOf("light_artificial_ext_mult", "light_artificial_ext_down_intensity")
+            else -> listOf(keyword)
+        }
+        val param = candidates.firstNotNullOfOrNull { kw ->
+            state.parameters.firstOrNull { it.tagName.equals(kw, ignoreCase = true) }
+        } ?: candidates.firstNotNullOfOrNull { kw ->
+            state.parameters.firstOrNull { it.tagName.contains(kw, ignoreCase = true) }
         } ?: return
 
         val slot = state.activeSlotIndex.coerceIn(0, (param.slotCount - 1).coerceAtLeast(0))
@@ -668,6 +1089,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             val changed = e.editParameterRaw(param.id, tokens.joinToString(" "), "Sesuaikan ${param.tagName}")
             if (changed) {
                 syncStateFromEngine()
+                flushActiveEngineToWorkspace()
                 persistSessionAsync()
                 scheduleAutoSave()
             }
@@ -752,6 +1174,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 status = if (count > 0) "Batch selesai: $count parameter diubah (${slotIndices.size} slot)"
                 else "Tidak ada nilai yang berubah.",
             )
+            flushActiveEngineToWorkspace()
             persistSessionAsync()
             scheduleAutoSave()
         }
@@ -809,6 +1232,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             syncStateFromEngine(
                 status = if (count > 0) "Macro batch diterapkan ($count parameter diubah)" else "Tidak ada parameter cocok.",
             )
+            flushActiveEngineToWorkspace()
             persistSessionAsync()
             scheduleAutoSave()
         }
@@ -1022,6 +1446,12 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             val bb = java.nio.ByteBuffer.wrap(bytes, 0, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val magic = bb.getInt(0)
             return magic == Rpf7Archive.MAGIC_RPF7_STD || magic == Rpf7Archive.MAGIC_RPF7_ALT
+        }
+
+        private fun looksLikeZip(bytes: ByteArray): Boolean {
+            if (bytes.size < 4) return false
+            return bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() &&
+                (bytes[2] == 0x03.toByte() || bytes[2] == 0x05.toByte() || bytes[2] == 0x07.toByte())
         }
     }
 }

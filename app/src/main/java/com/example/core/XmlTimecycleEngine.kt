@@ -36,7 +36,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         } catch (_: Exception) {
         }
         isExpandEntityReferences = false
-    }.newDocumentBuilder().parse(ByteArrayInputStream(originalBytes))
+    }.newDocumentBuilder().parse(ByteArrayInputStream(stripBom(originalBytes)))
 
     private val paramList = mutableListOf<MutableParam>()
     private val paramById = LinkedHashMap<String, MutableParam>()
@@ -486,35 +486,35 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             androidx.compose.ui.graphics.Color(0xFF1E4D8C),
         )
         val azimuth = sampleColor(
-            listOf("sky_azimuth_east_col", "sky_azimuth_west_col", "azimuth_col"),
+            listOf("sky_azimuth_east_col", "sky_azimuth_west_col", "sky_azimuth_transition_col", "azimuth_col"),
             androidx.compose.ui.graphics.Color(0xFF4D88B8),
         )
         val horizon = sampleColor(
-            listOf("sky_horizon_col", "sky_azimuth_transition_col", "horizon_col"),
+            listOf("sky_horizon_col", "sky_azimuth_transition_col", "sky_azimuth_east_col", "fog_east_col", "horizon_col"),
             androidx.compose.ui.graphics.Color(0xFFE3A972),
         )
         val sunColor = sampleColor(
-            listOf("sky_sun_col", "sun_col"),
+            listOf("sky_sun_col", "sky_sun_disc_col", "sun_col"),
             androidx.compose.ui.graphics.Color(0xFFFFD18A),
         )
         val moonColor = sampleColor(
-            listOf("sky_moon_col", "moon_col"),
+            listOf("sky_moon_col", "fog_moon_col", "moon_col"),
             androidx.compose.ui.graphics.Color(0xFFBBD7FF),
         )
         val cloudBase = sampleColor(
-            listOf("cloud_base_col", "cloud_mid_col"),
+            listOf("sky_cloud_base_col", "sky_cloud_mid_col", "cloud_base_col", "cloud_mid_col"),
             androidx.compose.ui.graphics.Color(0xFFDDE6F0),
         )
         val cloudEdge = sampleColor(
-            listOf("cloud_edge_col", "cloud_shadow_col"),
+            listOf("sky_small_cloud_col", "sky_cloud_mid_col", "cloud_edge_col", "sky_cloud_shadow_col", "cloud_shadow_col"),
             androidx.compose.ui.graphics.Color(0xFFFFDDB0),
         )
         val fogColor = sampleColor(
-            listOf("fog_col", "fog_near_col", "haze_col"),
+            listOf("fog_col", "fog_near_col", "fog_east_col", "fog_haze_col", "haze_col"),
             androidx.compose.ui.graphics.Color(0xFFB6C7D6),
         )
         val ambientColor = sampleColor(
-            listOf("light_amb_down_col", "light_natural_amb_down_col", "amb_col"),
+            listOf("light_natural_amb_down_col", "light_amb_down_col", "light_directional_amb_col", "amb_col"),
             androidx.compose.ui.graphics.Color(0xFF3E4C5E),
         )
         val directionalColor = sampleColor(
@@ -522,20 +522,37 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             androidx.compose.ui.graphics.Color(0xFFFFDFB0),
         )
         val waterColor = sampleColor(
-            listOf("water_col", "water_reflection_col"),
+            listOf("water_col", "water_reflection_col", "postfx_correct_col"),
             androidx.compose.ui.graphics.Color(0xFF1F4B66),
         )
 
         val sunSize = sampleFloat(listOf("sky_sun_disc_size", "sun_disc_size"), 1.0f).coerceIn(0.4f, 2.8f)
-        val sunIntensity = sampleFloat(listOf("sky_sun_hdr", "sun_hdr", "light_dir_mult"), 1.2f).coerceIn(0.1f, 3.0f)
-        val cloudDensity = sampleFloat(listOf("cloud_density", "cloud_overall_strength"), 0.45f).coerceIn(0f, 1f)
-        val fogDensity = sampleFloat(listOf("fog_density", "fog_haze_density"), 0.28f).coerceIn(0f, 1f)
+        val rawSunHdr = sampleFloat(listOf("sky_sun_hdr", "sun_hdr"), 1.2f)
+        val rawLightDirMult = sampleFloat(listOf("light_dir_mult"), 1.0f)
+        // Real GTA V XML uses sky_sun_hdr 5..50+ (and light_dir_mult 0..20)
+        val sunIntensity = if (rawSunHdr > 4f) {
+            ((rawSunHdr / 32f) + (rawLightDirMult / 25f)).coerceIn(0.3f, 2.8f)
+        } else {
+            rawSunHdr.coerceIn(0.1f, 3.0f)
+        }
+        val cloudDensity = sampleFloat(listOf("sky_cloud_overall_strength", "cloud_density", "sky_cloud_density_mult"), 0.45f)
+            .coerceIn(0f, 1f)
+        val rawFogDensity = sampleFloat(listOf("fog_density", "fog_haze_density"), 0.28f)
+        // Real GTA V XML uses fog_density from 0.5 up to 150+
+        val fogDensity = when {
+            rawFogDensity <= 1.0f -> rawFogDensity.coerceIn(0f, 1f)
+            rawFogDensity <= 10f -> (0.28f + (rawFogDensity - 1f) * 0.055f).coerceIn(0f, 0.82f)
+            else -> (0.72f + (kotlin.math.ln1p(rawFogDensity - 10f) / 14f)).coerceIn(0.72f, 0.96f)
+        }
         val exposure = sampleFloat(listOf("postfx_exposure", "exposure"), 0.0f).coerceIn(-1.5f, 1.5f)
         val contrast = sampleFloat(listOf("postfx_correct_contrast", "contrast"), 1.0f).coerceIn(0.6f, 1.6f)
         val saturation = sampleFloat(listOf("postfx_desaturation", "postfx_saturation", "saturation"), 1.0f).coerceIn(0.2f, 2.0f)
         val bloom = sampleFloat(listOf("postfx_intensity_bloom", "bloom_intensity", "bloom"), 0.55f).coerceIn(0f, 1.8f)
-        val streetGlow = sampleFloat(listOf("light_artificial_ext_mult", "emissive_mult"), isNightFactor)
-            .coerceIn(0f, 2f)
+        val rawStreet = sampleFloat(
+            listOf("light_artificial_ext_down_intensity", "light_artificial_ext_up_intensity", "light_artificial_ext_mult", "emissive_mult"),
+            isNightFactor,
+        )
+        val streetGlow = if (rawStreet in 0.001f..0.25f) rawStreet * 6f else rawStreet.coerceIn(0f, 2f)
 
         return PreviewSceneState(
             hour = h,
@@ -566,7 +583,8 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         val out = ByteArrayOutputStream()
         val transformer = TransformerFactory.newInstance().newTransformer().apply {
             setOutputProperty(OutputKeys.ENCODING, "UTF-8")
-            setOutputProperty(OutputKeys.INDENT, "yes")
+            // Preserve original file indentation/whitespace (prevents double blank lines on large GTA V XMLs)
+            setOutputProperty(OutputKeys.INDENT, "no")
         }
         transformer.transform(DOMSource(document), StreamResult(out))
         return out.toByteArray()
@@ -607,6 +625,18 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
         fun isValidToken(s: String): Boolean {
             return s == ParameterItem.PLACEHOLDER || s.toDoubleOrNull()?.isFinite() == true
+        }
+
+        fun stripBom(bytes: ByteArray): ByteArray {
+            return if (bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte()
+            ) {
+                bytes.copyOfRange(3, bytes.size)
+            } else {
+                bytes
+            }
         }
 
         fun prettifyTag(raw: String): String {

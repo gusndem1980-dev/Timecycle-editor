@@ -273,3 +273,22 @@ data class TimecycleTemplate(
     val accentHex: Long,
     val xmlContent: String,
 )
+
+enum class WorkspaceSelectionFilter(val label: String) {
+    ALL("Semua"),
+    WEATHER("Weather"),
+    MODIFIER("Modifier"),
+    NONE("Hapus"),
+}
+
+data class WorkspaceFileItem(
+    val path: String,
+    val filename: String,
+    val kind: TargetFileCatalog.TargetKind?,
+    val isKnownTarget: Boolean,
+    val isSelected: Boolean,
+    val isActive: Boolean,
+    val modifiedCount: Int,
+    val sizeBytes: Int,
+)
+

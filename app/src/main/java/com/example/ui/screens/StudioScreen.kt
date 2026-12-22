@@ -76,6 +76,7 @@ import com.example.ui.theme.TextSecondary
 fun StudioScreen(
     state: TimecycleUiState,
     onSelectTemplate: (TimecycleTemplate) -> Unit,
+    onApplyPresetToWorkspace: (String) -> Unit,
     onOpenColorKeyword: (String) -> Unit,
     onUpdateScalar: (keyword: String, value: Float) -> Unit,
     onOpenBatchEdit: () -> Unit,
@@ -168,7 +169,7 @@ fun StudioScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Preset Atmosfer",
+                        text = if (state.isTemplate) "Preset Atmosfer" else "Grade Preset (Non-Destruktif)",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                     )
@@ -181,7 +182,11 @@ fun StudioScreen(
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(TimecycleTemplates.all, key = { it.id }) { tpl ->
-                        val active = state.isTemplate && state.activeTemplateId == tpl.id
+                        val active = if (state.isTemplate) {
+                            state.activeTemplateId == tpl.id
+                        } else {
+                            state.activePresetGradeId == tpl.id
+                        }
                         val accent = Color(tpl.accentHex)
                         val bg by animateColorAsState(
                             targetValue = if (active) accent.copy(alpha = 0.16f) else GunmetalCard,
@@ -230,6 +235,31 @@ fun StudioScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+                if (!state.isTemplate && state.workspaceFiles.size > 1 && state.activePresetGradeId != null) {
+                    Surface(
+                        color = PacificCyan.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, PacificCyan.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onApplyPresetToWorkspace(state.activePresetGradeId) }
+                            .testTag("apply_preset_all_workspace"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Filled.Layers, contentDescription = null, tint = PacificCyan, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = "Terapkan grade ini ke ${state.selectedWorkspaceCount} file terpilih",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PacificCyan,
+                            )
                         }
                     }
                 }
@@ -340,66 +370,103 @@ fun StudioScreen(
                             )
                         }
 
-                        QuickSliderRow(
-                            icon = Icons.Filled.WbSunny,
-                            label = "Exposure",
-                            value = scene.exposure,
-                            initialValue = origScene.exposure,
-                            range = -1.0f..1.0f,
-                            display = "%+.2f".format(scene.exposure),
-                            accent = SunsetAmber,
-                            onChange = { onUpdateScalar("postfx_exposure", it) },
-                        )
-                        QuickSliderRow(
-                            icon = Icons.Filled.Colorize,
-                            label = "Saturation",
-                            value = scene.saturation,
-                            initialValue = origScene.saturation,
-                            range = 0.2f..1.8f,
-                            display = "%.2f".format(scene.saturation),
-                            accent = RoseNeon,
-                            onChange = { onUpdateScalar("postfx_saturation", it) },
-                        )
-                        QuickSliderRow(
-                            icon = Icons.Filled.Tune,
-                            label = "Contrast",
-                            value = scene.contrast,
-                            initialValue = origScene.contrast,
-                            range = 0.6f..1.5f,
-                            display = "%.2f".format(scene.contrast),
-                            accent = PacificCyan,
-                            onChange = { onUpdateScalar("postfx_correct_contrast", it) },
-                        )
-                        QuickSliderRow(
-                            icon = Icons.Filled.WbSunny,
-                            label = "Bloom",
-                            value = scene.bloomIntensity,
-                            initialValue = origScene.bloomIntensity,
-                            range = 0.0f..1.6f,
-                            display = "%.2f".format(scene.bloomIntensity),
-                            accent = SunsetAmber,
-                            onChange = { onUpdateScalar("postfx_intensity_bloom", it) },
-                        )
-                        QuickSliderRow(
-                            icon = Icons.Filled.Cloud,
-                            label = "Kepadatan Awan",
-                            value = scene.cloudDensity,
-                            initialValue = origScene.cloudDensity,
-                            range = 0.0f..1.0f,
-                            display = "%.2f".format(scene.cloudDensity),
-                            accent = Color(0xFFCBD5E1),
-                            onChange = { onUpdateScalar("cloud_density", it) },
-                        )
-                        QuickSliderRow(
-                            icon = Icons.Filled.Water,
-                            label = "Kepadatan Kabut",
-                            value = scene.fogDensity,
-                            initialValue = origScene.fogDensity,
-                            range = 0.0f..1.0f,
-                            display = "%.2f".format(scene.fogDensity),
-                            accent = PacificCyan,
-                            onChange = { onUpdateScalar("fog_density", it) },
-                        )
+                        fun findParam(aliases: List<String>) = aliases.firstNotNullOfOrNull { kw ->
+                            state.parameters.firstOrNull { it.tagName.equals(kw, ignoreCase = true) }
+                        }
+
+                        fun sliderMeta(aliases: List<String>, fallbackRange: ClosedFloatingPointRange<Float>): Triple<String, Float, Float>? {
+                            val p = findParam(aliases) ?: return null
+                            val idx = slot.coerceIn(0, (p.slotCount - 1).coerceAtLeast(0))
+                            val cur = p.numericAt(idx)?.toFloat() ?: return null
+                            val init = p.initialNumericAt(idx)?.toFloat() ?: cur
+                            return Triple(p.tagName, cur, init)
+                        }
+
+                        val exp = sliderMeta(listOf("postfx_exposure"), -1.5f..2.0f)
+                        if (exp != null) {
+                            QuickSliderRow(
+                                icon = Icons.Filled.WbSunny,
+                                label = "Exposure",
+                                value = exp.second,
+                                initialValue = exp.third,
+                                range = -1.5f..2.0f,
+                                display = "%+.2f".format(exp.second),
+                                accent = SunsetAmber,
+                                onChange = { onUpdateScalar(exp.first, it) },
+                            )
+                        }
+                        val sat = sliderMeta(listOf("postfx_desaturation", "postfx_saturation"), 0.0f..2.0f)
+                        if (sat != null) {
+                            QuickSliderRow(
+                                icon = Icons.Filled.Colorize,
+                                label = if (sat.first == "postfx_desaturation") "Desaturation" else "Saturation",
+                                value = sat.second,
+                                initialValue = sat.third,
+                                range = 0.0f..2.0f,
+                                display = "%.2f".format(sat.second),
+                                accent = RoseNeon,
+                                onChange = { onUpdateScalar(sat.first, it) },
+                            )
+                        }
+                        val lightDir = sliderMeta(listOf("light_dir_mult", "postfx_correct_contrast"), 0.0f..30.0f)
+                        if (lightDir != null) {
+                            val maxR = if (lightDir.first == "light_dir_mult") maxOf(25f, lightDir.third * 2f) else 1.6f
+                            val minR = if (lightDir.first == "light_dir_mult") 0f else 0.5f
+                            QuickSliderRow(
+                                icon = Icons.Filled.Tune,
+                                label = if (lightDir.first == "light_dir_mult") "Light Dir Mult" else "Contrast",
+                                value = lightDir.second,
+                                initialValue = lightDir.third,
+                                range = minR..maxR,
+                                display = "%.2f".format(lightDir.second),
+                                accent = PacificCyan,
+                                onChange = { onUpdateScalar(lightDir.first, it) },
+                            )
+                        }
+                        val bloom = sliderMeta(listOf("postfx_intensity_bloom"), 0.0f..2.5f)
+                        if (bloom != null) {
+                            QuickSliderRow(
+                                icon = Icons.Filled.WbSunny,
+                                label = "Bloom",
+                                value = bloom.second,
+                                initialValue = bloom.third,
+                                range = 0.0f..maxOf(1.6f, bloom.third * 2.5f),
+                                display = "%.2f".format(bloom.second),
+                                accent = SunsetAmber,
+                                onChange = { onUpdateScalar(bloom.first, it) },
+                            )
+                        }
+                        val cloud = sliderMeta(listOf("sky_cloud_overall_strength", "cloud_density"), 0.0f..1.5f)
+                        if (cloud != null) {
+                            QuickSliderRow(
+                                icon = Icons.Filled.Cloud,
+                                label = "Awan",
+                                value = cloud.second,
+                                initialValue = cloud.third,
+                                range = 0.0f..1.5f,
+                                display = "%.2f".format(cloud.second),
+                                accent = Color(0xFFCBD5E1),
+                                onChange = { onUpdateScalar(cloud.first, it) },
+                            )
+                        }
+                        val fog = sliderMeta(listOf("fog_density"), 0.0f..10.0f)
+                        if (fog != null) {
+                            val maxFog = when {
+                                fog.third > 20f -> maxOf(150f, fog.third * 1.6f)
+                                fog.third > 2f -> maxOf(10f, fog.third * 2.2f)
+                                else -> 5.0f
+                            }
+                            QuickSliderRow(
+                                icon = Icons.Filled.Water,
+                                label = "Kepadatan Kabut",
+                                value = fog.second,
+                                initialValue = fog.third,
+                                range = 0.0f..maxFog,
+                                display = "%.2f".format(fog.second),
+                                accent = PacificCyan,
+                                onChange = { onUpdateScalar(fog.first, it) },
+                            )
+                        }
                     }
                 }
             }

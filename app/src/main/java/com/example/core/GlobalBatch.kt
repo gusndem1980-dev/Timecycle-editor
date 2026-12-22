@@ -10,18 +10,32 @@ import java.util.zip.ZipOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 object GlobalBatch {
-    data class Result(val files: Map<String, ByteArray>, val changedFiles: Int, val changedValues: Int)
+    data class DiffSample(
+        val fileName: String,
+        val tagName: String,
+        val groupName: String,
+        val beforeRaw: String,
+        val afterRaw: String,
+    )
+
+    data class Result(
+        val files: Map<String, ByteArray>,
+        val changedFiles: Int,
+        val changedValues: Int,
+        val diffSamples: List<DiffSample> = emptyList(),
+    )
 
     private val leaf = Regex("<([A-Za-z_][\\w.-]*)>([^<>]*)</\\1>")
     private val token = Regex("\\S+")
 
     private fun validate(bytes: ByteArray): String {
-        val s = bytes.toString(Charsets.UTF_8)
+        val clean = XmlTimecycleEngine.stripBom(bytes)
+        val s = clean.toString(Charsets.UTF_8)
         require(!s.contains("<!DOCTYPE", true) && !s.contains("<!ENTITY", true)) { "DTD tidak diizinkan" }
         return DocumentBuilderFactory.newInstance()
             .apply { isExpandEntityReferences = false }
             .newDocumentBuilder()
-            .parse(ByteArrayInputStream(bytes))
+            .parse(ByteArrayInputStream(clean))
             .documentElement.tagName
     }
 
@@ -33,28 +47,43 @@ object GlobalBatch {
             while (true) {
                 val e = zip.nextEntry ?: break
                 require(++count <= 1000) { "Terlalu banyak entri ZIP" }
-                if (!e.isDirectory) {
+                val entryName = e.name
+                // Skip macOS metadata noise
+                if (!e.isDirectory && !entryName.startsWith("__MACOSX/") && !entryName.endsWith(".DS_Store")) {
+                    val normalizedName = entryName.replace('\\', '/')
                     require(
-                        !e.name.startsWith('/') && !e.name.contains('\\') &&
-                            e.name.split('/').none { it == ".." || it == "." } && !e.name.contains(':'),
-                    ) { "Path ZIP tidak aman" }
+                        !normalizedName.startsWith('/') &&
+                            normalizedName.split('/').none { it == ".." || it == "." } &&
+                            !normalizedName.contains(':'),
+                    ) { "Path ZIP tidak aman: $entryName" }
                     val b = ByteArrayOutputStream()
                     val buf = ByteArray(8192)
                     while (true) {
                         val n = zip.read(buf)
                         if (n < 0) break
                         total += n
-                        require(total <= 64L * 1024 * 1024) { "ZIP terlalu besar" }
+                        require(total <= 96L * 1024 * 1024) { "ZIP terlalu besar" }
                         b.write(buf, 0, n)
                     }
-                    require(out.put(e.name, b.toByteArray()) == null) { "Entri ZIP duplikat" }
+                    // Keep unique entries without crashing on harmless duplicate folder entries
+                    if (!out.containsKey(normalizedName)) {
+                        out[normalizedName] = b.toByteArray()
+                    }
                 }
                 zip.closeEntry()
             }
         }
-        require(out.keys.any { it.endsWith(".xml", true) }) { "Tidak ada file XML di ZIP" }
+        require(out.keys.any { it.endsWith(".xml", true) }) { "Tidak ada file XML di dalam arsip ZIP" }
         return out
     }
+
+    fun detectKind(bytes: ByteArray): TargetFileCatalog.TargetKind? = runCatching {
+        when (validate(bytes)) {
+            "timecycle_keyframe_data" -> TargetFileCatalog.TargetKind.WEATHER
+            "timecycle_modifier_data" -> TargetFileCatalog.TargetKind.MODIFIER
+            else -> null
+        }
+    }.getOrNull()
 
     fun apply(
         files: Map<String, ByteArray>,
@@ -67,34 +96,44 @@ object GlobalBatch {
         value: Double,
         upper: Double,
     ): Result {
-        require(tags.isNotEmpty() && value.isFinite() && upper.isFinite())
-        if (op == "Clamp") require(value <= upper)
+        require(tags.isNotEmpty() && value.isFinite() && upper.isFinite()) { "Nama parameter atau nilai tidak valid" }
+        if (op == "Clamp") require(value <= upper) { "Nilai minimum harus <= maksimum" }
         var changedFiles = 0
         var changedValues = 0
+        val diffSamples = mutableListOf<DiffSample>()
+
         val output = files.mapValues { (name, bytes) ->
             if (name !in names || !name.endsWith(".xml", true)) return@mapValues bytes
             val root = validate(bytes)
             val weather = root == "timecycle_keyframe_data"
             val mods = root == "timecycle_modifier_data"
             if ((!weather && !mods) || (scope == "Weather" && !weather) || (scope == "Modifier" && !mods)) return@mapValues bytes
-            val source = bytes.toString(Charsets.UTF_8)
+
+            val source = XmlTimecycleEngine.stripBom(bytes).toString(Charsets.UTF_8)
             val groupTag = if (weather) "region" else "modifier"
             val groups = Regex("<$groupTag\\b([^>]*)>([\\s\\S]*?)</$groupTag>")
             val result = groups.replace(source) { g ->
                 val groupName = Regex("\\bname\\s*=\\s*[\"']([^\"']*)[\"']").find(g.groupValues[1])?.groupValues?.get(1).orEmpty()
-                if (group.isNotBlank() && !groupName.equals(group, true)) g.value else {
+                if (group.isNotBlank() && !groupName.equals(group, true)) {
+                    g.value
+                } else {
                     val body = Regex("<!--[\\s\\S]*?-->|" + leaf.pattern).replace(g.groupValues[2]) { m ->
                         val tag = m.groupValues[1]
                         val raw = m.groupValues[2]
                         val tokens = token.findAll(raw).toList()
-                        if (m.value.startsWith("<!--") || tag !in tags || tokens.size != (if (weather) 13 else 2) || tokens.any { it.value.toDoubleOrNull()?.isFinite() != true }) {
+                        // Support real GTA V quirky tags (e.g. w_extrasunny.xml chrom_aberration_coeff2 has 14 values)
+                        val validCount = if (weather) tokens.size in 13..14 else tokens.size == 2
+                        if (m.value.startsWith("<!--") || tag !in tags || !validCount || tokens.any { it.value.toDoubleOrNull()?.isFinite() != true }) {
                             m.value
                         } else {
                             var index = 0
+                            var tagChanged = false
                             val edited = token.replace(raw) { t ->
                                 val i = index++
                                 val old = t.value.toDouble()
-                                if (slot != null && i != slot) t.value else {
+                                if (slot != null && i != slot) {
+                                    t.value
+                                } else {
                                     val v = when (op) {
                                         "Set" -> value
                                         "Add" -> old + value
@@ -104,27 +143,95 @@ object GlobalBatch {
                                         "Clamp" -> old.coerceIn(value, upper)
                                         else -> error("Operasi tidak dikenal")
                                     }
-                                    require(v.isFinite()) { "Hasil tidak finite" }
-                                    if (v == old) t.value else {
+                                    require(v.isFinite()) { "Hasil perhitungan tidak finite" }
+                                    if (v == old) {
+                                        t.value
+                                    } else {
                                         changedValues++
-                                        java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                                        tagChanged = true
+                                        ColorMath.formatLikeToken(v, t.value)
                                     }
                                 }
+                            }
+                            if (tagChanged && diffSamples.size < 40) {
+                                diffSamples.add(
+                                    DiffSample(
+                                        fileName = TargetFileCatalog.baseName(name),
+                                        tagName = tag,
+                                        groupName = groupName,
+                                        beforeRaw = raw.trim().replace(Regex("\\s+"), " "),
+                                        afterRaw = edited.trim().replace(Regex("\\s+"), " "),
+                                    ),
+                                )
                             }
                             "<$tag>$edited</$tag>"
                         }
                     }
-                    g.value.replaceRange(g.groups[2]!!.range.first - g.range.first, g.groups[2]!!.range.last - g.range.first + 1, body)
+                    g.value.replaceRange(
+                        g.groups[2]!!.range.first - g.range.first,
+                        g.groups[2]!!.range.last - g.range.first + 1,
+                        body,
+                    )
                 }
             }
-            if (result == source) bytes else {
+            if (result == source) {
+                bytes
+            } else {
                 val b = result.toByteArray(Charsets.UTF_8)
                 validate(b)
                 changedFiles++
                 b
             }
         }
-        return Result(output, changedFiles, changedValues)
+        return Result(output, changedFiles, changedValues, diffSamples)
+    }
+
+    /**
+     * Non-destructively apply a PresetGradingEngine profile across selected Weather and/or Modifier XMLs.
+     * Always grades from [originalFiles] so switching presets never compounds values!
+     */
+    fun applyPreset(
+        currentFiles: Map<String, ByteArray>,
+        originalFiles: Map<String, ByteArray>,
+        names: Set<String>,
+        profile: PresetGradingEngine.GradeProfile,
+        includeWeather: Boolean,
+        includeModifiers: Boolean,
+    ): Result {
+        var changedFiles = 0
+        var changedValues = 0
+        val diffSamples = mutableListOf<DiffSample>()
+
+        val output = currentFiles.mapValues { (name, bytes) ->
+            if (name !in names || !name.endsWith(".xml", true)) return@mapValues bytes
+            val baseBytes = originalFiles[name] ?: bytes
+            val root = runCatching { validate(baseBytes) }.getOrNull() ?: return@mapValues bytes
+            val isWeather = root == "timecycle_keyframe_data"
+            val isMod = root == "timecycle_modifier_data"
+            if ((!isWeather && !isMod) || (isWeather && !includeWeather) || (isMod && !includeModifiers)) {
+                return@mapValues bytes
+            }
+            val engine = XmlTimecycleEngine(baseBytes)
+            val edits = PresetGradingEngine.computeEditsForEngine(engine, profile)
+            if (edits.isEmpty()) return@mapValues baseBytes
+            engine.applyEditsAtomic("Preset: ${profile.title}", edits)
+            changedFiles++
+            changedValues += edits.size
+            for (d in engine.diffEntries()) {
+                if (diffSamples.size >= 40) break
+                diffSamples.add(
+                    DiffSample(
+                        fileName = TargetFileCatalog.baseName(name),
+                        tagName = d.tagName,
+                        groupName = d.group,
+                        beforeRaw = d.beforeRaw,
+                        afterRaw = d.afterRaw,
+                    ),
+                )
+            }
+            engine.exportBytes()
+        }
+        return Result(output, changedFiles, changedValues, diffSamples)
     }
 
     fun write(files: Map<String, ByteArray>, output: OutputStream) {
