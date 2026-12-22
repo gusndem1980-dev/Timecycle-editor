@@ -566,6 +566,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (idx >= 0) c.getString(idx) else null
                             } else null
                         } ?: "timecycle.xml"
+                        require(!name.endsWith(".rpf", ignoreCase = true)) { "RPF7 tidak didukung. Ekstrak XML terlebih dahulu atau impor ZIP." }
                         val bytes = cr.openInputStream(uri)?.use { input ->
                             val out = ByteArrayOutputStream()
                             val buf = ByteArray(16384)
@@ -586,10 +587,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
             loadedList.onSuccess { items ->
                 val first = items.first()
-                // Single RPF7 archive
-                if (items.size == 1 && (first.second.endsWith(".rpf", ignoreCase = true) || looksLikeRpf7(first.third))) {
-                    clearWorkspaceState()
-                    openRpfArchive(first.first, first.second, first.third)
+                if (items.any { looksLikeRpf7(it.third) }) {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = "RPF7 tidak didukung. Ekstrak XML terlebih dahulu.") }
                     return@onSuccess
                 }
                 // Single ZIP archive -> extract all XMLs into multi-file workspace
@@ -891,92 +890,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun openRpfArchive(uri: Uri, archiveName: String, bytes: ByteArray) {
-        val parsed = withContext(Dispatchers.Default) {
-            runCatching { Rpf7Archive.parse(bytes) }
-        }
-        parsed.onSuccess { rpf ->
-            if (!rpf.isEditable) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Arsip '$archiveName' menggunakan enkripsi ${rpf.encryptionLabel}.\n\n" +
-                            "Timecycle Lab hanya mengedit langsung arsip RPF7 terbuka (OPEN/NONE). " +
-                            "Silakan simpan ulang sebagai OPEN lewat OpenIV atau CodeWalker terlebih dahulu.",
-                    )
-                }
-                return
-            }
-            activeRpf = rpf
-            sourceUri = uri
-            hasBackedUpCurrentUri = false
-            val xmlCandidates = rpf.fileEntries.filter { it.isXmlLike && !it.isEncrypted }
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isRpfOpen = true,
-                    rpfArchiveName = archiveName,
-                    rpfEncryptionLabel = rpf.encryptionLabel,
-                    rpfEntries = rpf.fileEntries,
-                    hasWritableSourceUri = true,
-                    isRpfBrowserOpen = true,
-                    autoSaveStatus = if (it.autoSaveEnabled) AutoSaveStatus.IDLE else AutoSaveStatus.DISABLED,
-                    statusMessage = "RPF7 dibuka: $archiveName (${xmlCandidates.size} XML tersedia)",
-                )
-            }
-            val firstTimecycle = xmlCandidates.firstOrNull {
-                "timecycle" in it.name.lowercase() || it.name.lowercase().startsWith("w_")
-            } ?: xmlCandidates.firstOrNull()
-            if (firstTimecycle != null) {
-                selectRpfEntry(firstTimecycle, closeSheet = false)
-            }
-        }.onFailure { err ->
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: "Gagal membaca arsip RPF7.",
-                )
-            }
-        }
-    }
 
-    fun selectRpfEntry(entry: Rpf7Archive.RpfFileItem, closeSheet: Boolean = true) {
-        val rpf = activeRpf ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val extracted = withContext(Dispatchers.Default) {
-                runCatching { rpf.readFileBytes(entry.entryIndex) }
-            }
-            extracted.onSuccess { xmlBytes ->
-                val ok = loadBytesInternal(
-                    bytes = xmlBytes,
-                    filename = entry.name,
-                    isTemplate = false,
-                    templateId = "",
-                    sourceNote = "RPF: ${_uiState.value.rpfArchiveName} • ${entry.path}",
-                    initialSlot = 8,
-                )
-                if (ok) {
-                    _uiState.update {
-                        it.copy(
-                            rpfActiveEntryIndex = entry.entryIndex,
-                            rpfActiveEntryPath = entry.path,
-                            isRpfBrowserOpen = if (closeSheet) false else it.isRpfBrowserOpen,
-                            statusMessage = "Mengedit di dalam RPF: ${entry.name}",
-                        )
-                    }
-                    persistSession()
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal mengekstrak '${entry.name}' dari RPF.",
-                    )
-                }
-            }
-        }
-    }
 
     private suspend fun loadBytesInternal(
         bytes: ByteArray,
