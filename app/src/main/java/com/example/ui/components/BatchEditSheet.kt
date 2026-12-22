@@ -70,6 +70,14 @@ import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+data class BatchFileTarget(
+    val path: String,
+    val name: String,
+    val kind: String,
+    val active: Boolean,
+    val selected: Boolean,
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BatchEditSheet(
@@ -90,6 +98,8 @@ fun BatchEditSheet(
     onDismiss: () -> Unit,
     workspaceFileNames: List<String> = emptyList(),
     workspaceMode: Boolean = false,
+    fileTargets: List<BatchFileTarget> = emptyList(),
+    onFileTargetsChanged: (Set<String>) -> Unit = {},
     parameters: List<ParameterItem> = emptyList(),
     selectedParamIds: Set<String> = emptySet(),
     filteredParamIds: Set<String> = emptySet(),
@@ -112,6 +122,8 @@ fun BatchEditSheet(
     var tintB by remember { mutableFloatStateOf(0.82f) }
     var inputError by remember { mutableStateOf<String?>(null) }
     var pendingMacro by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showFileTargets by remember { mutableStateOf(false) }
+    val selectedPaths = fileTargets.filter { it.selected }.map { it.path }.toSet()
     val hasFiles = !workspaceMode || workspaceFileNames.isNotEmpty()
 
     var categories by remember { mutableStateOf(emptySet<ParameterCategory>()) }
@@ -178,6 +190,32 @@ fun BatchEditSheet(
                 Text(if (workspaceMode) "${workspaceFileNames.size} file XML terpilih di Workspace" else "File aktif",
                     style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 if (workspaceMode) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QuickMaskChip("Semua") { onFileTargetsChanged(fileTargets.map { it.path }.toSet()) }
+                        QuickMaskChip("Weather") { onFileTargetsChanged(fileTargets.filter { it.kind == "WEATHER" }.map { it.path }.toSet()) }
+                        QuickMaskChip("Modifier") { onFileTargetsChanged(fileTargets.filter { it.kind == "MODIFIER" }.map { it.path }.toSet()) }
+                        QuickMaskChip("Aktif") { onFileTargetsChanged(fileTargets.filter { it.active }.map { it.path }.toSet()) }
+                        QuickMaskChip("Kosong") { onFileTargetsChanged(emptySet()) }
+                    }
+                    OutlinedButton(onClick = { showFileTargets = !showFileTargets }) {
+                        Text(if (showFileTargets) "Tutup daftar file" else "Pilih file individual")
+                    }
+                    if (showFileTargets) {
+                        fileTargets.forEach { file ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = file.selected,
+                                    onCheckedChange = { checked ->
+                                        onFileTargetsChanged(if (checked) selectedPaths + file.path else selectedPaths - file.path)
+                                    },
+                                )
+                                Column {
+                                    Text(file.name + if (file.active) " (aktif)" else "", style = MaterialTheme.typography.bodyMedium)
+                                    Text(file.path, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                            }
+                        }
+                    }
                     Text(if (hasFiles) workspaceFileNames.joinToString(", ") else "Pilih file di Workspace terlebih dahulu.",
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
