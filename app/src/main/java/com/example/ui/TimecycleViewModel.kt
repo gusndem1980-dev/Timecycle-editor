@@ -198,7 +198,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 for ((path, eng) in restored) {
-                    workspaceCurrentBytes[path] = eng.exportBytes()
+                    workspaceCurrentBytes[path] = target.getValue(path)
                     workspaceModCounts[path] = eng.modifiedCount()
                     if (path == workspaceActivePathRef) engine = eng
                 }
@@ -705,7 +705,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         if (_uiState.value.isLoading || path == workspaceActivePathRef || path !in workspaceCurrentBytes) return
         viewModelScope.launch {
             flushActiveEngineToWorkspace()
-            workspaceActivePathRef = path
             val origBytes = workspaceOriginalBytes[path] ?: workspaceCurrentBytes[path]!!
             val curBytes = workspaceCurrentBytes[path]!!
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -727,6 +726,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             engRes.onSuccess { loaded ->
+                workspaceActivePathRef = path
                 engine = loaded
                 workspaceModCounts[path] = loaded.modifiedCount()
                 val slot = _uiState.value.activeSlotIndex.coerceIn(0, GtaTimeSlots.HOURS.lastIndex)
@@ -771,11 +771,13 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun toggleWorkspaceFileSelected(path: String) {
+        if (_uiState.value.isLoading || path !in workspaceCurrentBytes || !path.endsWith(".xml", true)) return
         if (path in workspaceSelected) workspaceSelected.remove(path) else workspaceSelected.add(path)
         _uiState.update { it.copy(workspaceFiles = buildWorkspaceFileItems()) }
     }
 
     fun applyWorkspaceSelectionFilter(filter: WorkspaceSelectionFilter) {
+        if (_uiState.value.isLoading) return
         val xmlKeys = workspaceCurrentBytes.keys.filter { it.endsWith(".xml", true) }
         workspaceSelected.clear()
         when (filter) {
@@ -1112,6 +1114,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         val e = engine ?: return
         val state = _uiState.value
+        if (state.isLoading) return
         val scopeTargets = when (scope) {
             BatchTargetScope.ALL -> state.parameters.map { it.id }.toSet()
             BatchTargetScope.SELECTED -> state.selectedParamIds
