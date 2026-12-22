@@ -473,6 +473,8 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
             activeGroupLabel = state.selectedGroup,
             activeSlotIndex = state.activeSlotIndex,
             onExecute = { scope, slots, op, num, tint -> viewModel.executeBatchEdit(scope, slots, op, num, tint) },
+            workspaceMode = state.workspaceFiles.isNotEmpty(),
+            workspaceFileNames = state.workspaceFiles.filter { it.isSelected }.map { it.filename },
             onExecuteMacro = { macroId -> viewModel.executeBatchMacro(macroId) },
             onDismiss = viewModel::closeBatchSheet,
         )
