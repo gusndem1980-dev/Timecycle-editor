@@ -99,7 +99,7 @@ fun WorkspaceScreen(
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (state.isRpfOpen) PacificCyan.copy(alpha = 0.6f) else HairlineBorder.copy(alpha = 0.8f),
+                    HairlineBorder.copy(alpha = 0.8f),
                 ),
             ) {
                 Column(
@@ -121,7 +121,6 @@ fun WorkspaceScreen(
                             )
                             Text(
                                 text = when {
-                                    state.isRpfOpen -> "RPF: ${state.rpfArchiveName} • ${state.rpfEntries.size} file"
                                     state.hasMultiWorkspace -> "${state.workspaceFiles.size} XML dimuat • ${state.totalCount} param aktif"
                                     else -> "<${state.rootTagName}> • ${state.totalCount} parameter • ${state.colorGroups.size} grup RGB"
                                 },
@@ -133,7 +132,6 @@ fun WorkspaceScreen(
                         }
                         Surface(
                             color = when {
-                                state.isRpfOpen -> PacificCyan.copy(alpha = 0.16f)
                                 state.isTemplate -> SunsetAmber.copy(alpha = 0.16f)
                                 else -> EmeraldLive.copy(alpha = 0.16f)
                             },
@@ -141,14 +139,12 @@ fun WorkspaceScreen(
                         ) {
                             Text(
                                 text = when {
-                                    state.isRpfOpen -> "RPF7 OPEN"
                                     state.isTemplate -> "PRESET"
                                     state.isModifierFile -> "MODIFIER"
                                     else -> "XML ASLI"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when {
-                                    state.isRpfOpen -> PacificCyan
                                     state.isTemplate -> SunsetAmber
                                     else -> EmeraldLive
                                 },
