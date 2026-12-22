@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ui.TimecycleUiState
 import com.example.core.ParameterCategory
 import com.example.core.ParameterItem
 import com.example.core.BatchOpType
@@ -131,7 +132,7 @@ fun BatchEditSheet(
         BatchTargetScope.ALL -> totalCount
         BatchTargetScope.SELECTED -> selectedCount
         BatchTargetScope.FILTERED -> filteredCount
-        BatchTargetScope.ACTIVE_GROUP -> filteredCount
+        BatchTargetScope.ACTIVE_GROUP -> parameters.count { activeGroupLabel == TimecycleUiState.ALL_GROUPS || it.group == activeGroupLabel }
     }
 
     val targetCount = if (categories.isEmpty()) baseCount else parameters.count { p ->
@@ -139,7 +140,7 @@ fun BatchEditSheet(
             BatchTargetScope.ALL -> true
             BatchTargetScope.SELECTED -> p.id in selectedParamIds
             BatchTargetScope.FILTERED -> p.id in filteredParamIds
-            BatchTargetScope.ACTIVE_GROUP -> p.group == activeGroupLabel
+            BatchTargetScope.ACTIVE_GROUP -> activeGroupLabel == TimecycleUiState.ALL_GROUPS || p.group == activeGroupLabel
         }
     }
 
