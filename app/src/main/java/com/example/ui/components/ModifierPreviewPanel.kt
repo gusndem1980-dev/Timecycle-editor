@@ -39,6 +39,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screenshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var depthProfile by remember { mutableStateOf("Outdoor") }
     var loading by remember { mutableStateOf(false) }
     var imageError by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -56,7 +57,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }?.asImageBitmap()
                     }
-                    if (decoded != null) screenshot = decoded else imageError = true
+                    if (decoded != null) { screenshot = decoded; depthProfile = "Outdoor" } else imageError = true
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { imageError = true }
                 finally { loading = false }
@@ -102,7 +103,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                                             val decoded = withContext(Dispatchers.IO) {
                                                 context.assets.open("modifier_scenes/$name.jpg").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
                                             }
-                                            if (decoded != null) { screenshot = decoded; imageError = false } else imageError = true
+                                            if (decoded != null) { screenshot = decoded; depthProfile = if (name == "underwater") "Underwater" else category; imageError = false } else imageError = true
                                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                                         catch (e: Exception) { imageError = true }
                                         finally { loading = false }
@@ -116,7 +117,18 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                 if (screenshot != null) TextButton(onClick = { screenshot = null }) { Text("Reset scene") }
             }
             if (imageError) Text("Unable to decode image", color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (screenshot != null) {
+                var depthMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { depthMenu = true }) { Text("Depth profile: $depthProfile") }
+                    DropdownMenu(expanded = depthMenu, onDismissRequest = { depthMenu = false }) {
+                        listOf("Outdoor", "Night", "Indoor", "Water", "Underwater", "Vehicle").forEach { profile ->
+                            DropdownMenuItem(text = { Text(profile) }, onClick = { depthProfile = profile; depthMenu = false })
+                        }
+                    }
+                }
+            }
+            if (screenshot == null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Urban", "Rural", "Night").forEach { name ->
                     FilterChip(selected = scene == name, onClick = { scene = name }, label = { Text(name) })
                 }
@@ -125,11 +137,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Original", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Modified", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
                 }
             }
         }
@@ -242,7 +254,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
 }
 
 @Composable
-private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean) {
+private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String) {
     val delta = remember(parameters, original) {
         parameters.associate { p ->
             val before = p.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
@@ -256,6 +268,15 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
         }.toMap()
         profile(true) to profile(false)
     }
+    val distances = when (depthProfile) {
+        "Indoor" -> listOf(18f, 35f, 3f)
+        "Underwater" -> listOf(30f, 60f, 5f)
+        "Vehicle" -> listOf(250f, 450f, 8f)
+        "Water" -> listOf(900f, 1400f, 15f)
+        "Night" -> listOf(500f, 800f, 15f)
+        else -> listOf(800f, 1000f, 20f)
+    }
+    val heights = if (depthProfile == "Indoor" || depthProfile == "Underwater") listOf(3f, 1f, 0f) else listOf(250f, 30f, 0f)
     val fogColor = Color((fogProfiles.second["fog_col_r"] ?: .72f).coerceIn(0f,1f),
         (fogProfiles.second["fog_col_g"] ?: .76f).coerceIn(0f,1f),
         (fogProfiles.second["fog_col_b"] ?: .80f).coerceIn(0f,1f))
@@ -293,9 +314,9 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
             val top = (size.height-h)/2f
             drawRect(
                 Brush.verticalGradient(
-                    0f to fogColor.copy(alpha = extraFog(800f,250f)),
-                    .45f to fogColor.copy(alpha = extraFog(1000f,30f)),
-                    1f to fogColor.copy(alpha = extraFog(20f,0f)),
+                    0f to fogColor.copy(alpha = extraFog(distances[0],heights[0])),
+                    .45f to fogColor.copy(alpha = extraFog(distances[1],heights[1])),
+                    1f to fogColor.copy(alpha = extraFog(distances[2],heights[2])),
                     startY = top, endY = top+h
                 ), Offset(left,top), Size(w,h)
             )
