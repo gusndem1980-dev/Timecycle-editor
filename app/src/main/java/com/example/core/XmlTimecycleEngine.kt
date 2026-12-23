@@ -407,6 +407,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         return if (applied) edits.size else 0
     }
 
+    @Synchronized
     fun applyEditsAtomic(label: String, edits: List<ParamEdit>): Boolean {
         val effective = edits.filter { it.beforeRaw != it.afterRaw }
         if (effective.isEmpty()) return false
@@ -416,6 +417,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             require(mp.currentRaw == edit.beforeRaw) { "Nilai parameter telah berubah: ${edit.paramId}" }
             validateValue(mp, edit.afterRaw)
         }
+        cachedExport = null
         for (edit in effective) {
             val mp = paramById.getValue(edit.paramId)
             val toks = tokenize(edit.afterRaw)
@@ -431,8 +433,10 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         return true
     }
 
+    @Synchronized
     fun undo(): UndoCommand? {
         val cmd = undoStack.pollFirst() ?: return null
+        cachedExport = null
         for (edit in cmd.edits.asReversed()) {
             val mp = paramById[edit.paramId] ?: continue
             mp.currentRaw = edit.beforeRaw
@@ -443,8 +447,10 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         return cmd
     }
 
+    @Synchronized
     fun redo(): UndoCommand? {
         val cmd = redoStack.pollFirst() ?: return null
+        cachedExport = null
         for (edit in cmd.edits) {
             val mp = paramById[edit.paramId] ?: continue
             mp.currentRaw = edit.afterRaw
@@ -618,7 +624,11 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         return bytes
     }
 
+    private var cachedExport: ByteArray? = null
+
+    @Synchronized
     fun exportBytes(): ByteArray {
+        cachedExport?.let { return it.copyOf() }
         val out = ByteArrayOutputStream()
         val transformer = TransformerFactory.newInstance().newTransformer().apply {
             setOutputProperty(OutputKeys.ENCODING, "UTF-8")
@@ -626,7 +636,9 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             setOutputProperty(OutputKeys.INDENT, "no")
         }
         transformer.transform(DOMSource(document), StreamResult(out))
-        return out.toByteArray()
+        val bytes = out.toByteArray()
+        cachedExport = bytes
+        return bytes.copyOf()
     }
 
     private fun validateValue(mp: MutableParam, value: String): String {
