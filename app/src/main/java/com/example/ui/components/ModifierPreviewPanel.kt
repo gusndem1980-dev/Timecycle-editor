@@ -285,9 +285,14 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         tone *= matrix
         ColorFilter.colorMatrix(tone)
     }
-    val shaderEffect = remember(contrast, saturation, exposure, bloom, quality) {
-        if (quality == "High" && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f)) {
-            runCatching { ModifierPostFxShader.effect(contrast, saturation, exposure, bloom) }.getOrNull()
+    val runtimeShader = remember(quality) {
+        if (quality == "High" && Build.VERSION.SDK_INT >= 33)
+            runCatching { ModifierPostFxShader.createShader() }.getOrNull()
+        else null
+    }
+    val shaderEffect = remember(contrast, saturation, exposure, bloom, quality, runtimeShader) {
+        if (runtimeShader != null && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f)) {
+            runCatching { ModifierPostFxShader.effect(contrast, saturation, exposure, bloom, runtimeShader) }.getOrNull()
         } else null
     }
     val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
@@ -416,9 +421,14 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
                 com.example.core.ModifierDofPreview.radius(fogProfiles.first, distance)).coerceIn(0f,18f)
         }
     }
-    val effect = remember(contrast,saturation,exposure,bloom,quality) {
-        if (quality == "High" && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
-            runCatching { ModifierPostFxShader.effect(contrast,saturation,exposure,bloom) }.getOrNull()
+    val runtimeShader = remember(quality) {
+        if (quality == "High" && Build.VERSION.SDK_INT >= 33)
+            runCatching { ModifierPostFxShader.createShader() }.getOrNull()
+        else null
+    }
+    val effect = remember(contrast,saturation,exposure,bloom,quality, runtimeShader) {
+        if (runtimeShader != null && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
+            runCatching { ModifierPostFxShader.effect(contrast,saturation,exposure,bloom,runtimeShader) }.getOrNull()
         else null
     }
     val filter = remember(contrast,saturation,exposure) {
