@@ -143,6 +143,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     private var hasBackedUpCurrentUri = false
     private var cycleJob: Job? = null
     private var autoSaveJob: Job? = null
+    private var sessionPersistJob: Job? = null
+    private val sessionPersistLock = Any()
     // Multi-file workspace backing maps (keyed by entry path)
     private val workspaceOriginalBytes = LinkedHashMap<String, ByteArray>()
     private val workspaceCurrentBytes = LinkedHashMap<String, ByteArray>()
@@ -1586,11 +1588,15 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun persistSessionAsync() {
-        viewModelScope.launch(Dispatchers.IO) { persistSession() }
+        sessionPersistJob?.cancel()
+        sessionPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(250L)
+            persistSession()
+        }
     }
 
-    private fun persistSession() {
-        val e = engine ?: return
+    private fun persistSession(): Unit = synchronized(sessionPersistLock) {
+        val e = engine ?: return@synchronized
         val state = _uiState.value
         runCatching {
             sessionStorage.saveSession(
@@ -1607,6 +1613,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
         cycleJob?.cancel()
         autoSaveJob?.cancel()
+        sessionPersistJob?.cancel()
     }
 
     companion object {
