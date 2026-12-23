@@ -1,6 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +36,33 @@ import com.example.core.ParameterItem
 
 @Composable
 fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var screenshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var imageError by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            loading = true
+            imageError = false
+            scope.launch {
+                try {
+                    val decoded = withContext(Dispatchers.IO) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        require(bounds.outWidth > 0 && bounds.outHeight > 0)
+                        var sample = 1
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }?.asImageBitmap()
+                    }
+                    if (decoded != null) screenshot = decoded else imageError = true
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { imageError = true }
+                finally { loading = false }
+            }
+        }
+    }
     var scene by remember { mutableStateOf("Urban") }
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
@@ -41,6 +79,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             TextButton(onClick = { expanded = !expanded; if (!expanded) moving = false }) { Text(if (expanded) "Collapse" else "Expand") }
         }
         if (expanded) {
+            Row {
+                TextButton(enabled = !loading, onClick = { picker.launch("image/*") }) { Text(if (loading) "Loading..." else "Import screenshot") }
+                if (screenshot != null) TextButton(onClick = { screenshot = null }) { Text("Reset scene") }
+            }
+            if (imageError) Text("Unable to decode image", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Urban", "Rural", "Night").forEach { name ->
                     FilterChip(selected = scene == name, onClick = { scene = name }, label = { Text(name) })
@@ -50,11 +93,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Original", style = MaterialTheme.typography.labelMedium)
-                    ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Modified", style = MaterialTheme.typography.labelMedium)
-                    ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
                 }
             }
         }
@@ -164,4 +207,38 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
             drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE6AD).copy(alpha = bloom * .12f), Color.Transparent), center, radius), radius, center)
         }
         }
+}
+
+@Composable
+private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean) {
+    val delta = remember(parameters, original) {
+        parameters.associate { p ->
+            val before = p.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
+            val after = p.tokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: before
+            p.tagName.lowercase() to if (original) 0f else (after-before).coerceIn(-10f,10f)
+        }
+    }
+    val contrast = (1f + (delta["postfx_contrast"] ?: 0f) + (delta["postfx_correct_contrast"] ?: 0f)).coerceIn(0f,3f)
+    val saturation = (1f + (delta["postfx_saturation"] ?: 0f) - (delta["postfx_desaturation"] ?: 0f)).coerceIn(0f,3f)
+    val exposure = (delta["postfx_exposure"] ?: 0f).coerceIn(-2f,2f)
+    val bloom = (delta["postfx_intensity_bloom"] ?: 0f).coerceIn(0f,3f)
+    val blur = ((delta["screen_blur_intensity"] ?: 0f)*24f + (delta["environmental_blur_size"] ?: 0f)*2.4f).coerceIn(0f,24f)
+    val effect = remember(contrast,saturation,exposure,bloom) {
+        if (Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
+            runCatching { ModifierPostFxShader.effect(contrast,saturation,exposure,bloom) }.getOrNull()
+        else null
+    }
+    val filter = remember(contrast,saturation,exposure) {
+        val matrix = ColorMatrix().apply { setToSaturation(saturation) }
+        val gain = contrast * Math.pow(2.0,exposure.toDouble()).toFloat()
+        val offset = (1f-contrast)*127.5f
+        val tone = ColorMatrix(floatArrayOf(gain,0f,0f,0f,offset,0f,gain,0f,0f,offset,0f,0f,gain,0f,offset,0f,0f,0f,1f,0f))
+        tone *= matrix
+        ColorFilter.colorMatrix(tone)
+    }
+    Box(Modifier.fillMaxWidth().height(100.dp).clipToBounds().then(if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier)) {
+        Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
+            modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
+            contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
+    }
 }
