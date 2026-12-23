@@ -349,8 +349,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val h = ((hour % 24f) + 24f) % 24f
         val slot = GtaTimeSlots.nearestSlotIndex(h)
         val e = engine
-        val live = e?.samplePreviewScene(h, useOriginal = false, group = previewGroup())
-        val orig = e?.samplePreviewScene(h, useOriginal = true, group = previewGroup())
+        val live = e?.takeUnless { it.isModifierFile }?.samplePreviewScene(h, useOriginal = false, group = previewGroup())
+        val orig = e?.takeUnless { it.isModifierFile }?.samplePreviewScene(h, useOriginal = true, group = previewGroup())
         _uiState.update {
             it.copy(
                 previewHour = h,
@@ -369,13 +369,18 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 activeSlotIndex = clamped,
                 previewHour = hour,
-                previewScene = e?.samplePreviewScene(hour, useOriginal = false, group = previewGroup()),
-                originalPreviewScene = e?.samplePreviewScene(hour, useOriginal = true, group = previewGroup()),
+                previewScene = e?.takeUnless { it.isModifierFile }?.samplePreviewScene(hour, useOriginal = false, group = previewGroup()),
+                originalPreviewScene = e?.takeUnless { it.isModifierFile }?.samplePreviewScene(hour, useOriginal = true, group = previewGroup()),
             )
         }
     }
 
     fun togglePlayCycle() {
+        if (engine?.isModifierFile == true) {
+            cycleJob?.cancel()
+            _uiState.update { it.copy(isPlayingCycle = false) }
+            return
+        }
         val currentlyPlaying = _uiState.value.isPlayingCycle
         if (currentlyPlaying) {
             cycleJob?.cancel()
@@ -1543,8 +1548,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val params = e.snapshotParameters(scope)
         val colors = e.snapshotColorGroups(scope)
         val diffs = e.diffEntries()
-        val live = e.samplePreviewScene(hour, useOriginal = false, group = previewGroup())
-        val orig = e.samplePreviewScene(hour, useOriginal = true, group = previewGroup())
+        val live = e.takeUnless { it.isModifierFile }?.samplePreviewScene(hour, useOriginal = false, group = previewGroup())
+        val orig = e.takeUnless { it.isModifierFile }?.samplePreviewScene(hour, useOriginal = true, group = previewGroup())
         _uiState.update { state ->
             state.copy(
                 parameters = params,
