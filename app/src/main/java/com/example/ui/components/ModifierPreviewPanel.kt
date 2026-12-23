@@ -120,11 +120,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     var fullscreen by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
-    var phase by remember { mutableStateOf(0.5f) }
-    LaunchedEffect(moving, effectiveQuality, screenshot != null) {
-        if (moving && screenshot == null) while (true) {
+    val phase = remember { mutableStateOf(0.5f) }
+    LaunchedEffect(moving, effectiveQuality, screenshot != null, expanded, fullscreen, loading) {
+        if (moving && screenshot == null && expanded && !fullscreen && !loading) while (true) {
             delay(if (effectiveQuality == "Low") 67L else 33L)
-            phase = (phase + 0.012f) % 1f
+            phase.value = (phase.value + 0.012f) % 1f
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -264,7 +264,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
 }
 
 @Composable
-private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, scene: String, moving: Boolean, phase: Float, modifier: Modifier, quality: String = "High") {
+private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, scene: String, moving: Boolean, phase: State<Float>, modifier: Modifier, quality: String = "High") {
     val values = remember(parameters, original) {
         parameters.associate { p ->
             p.tagName.lowercase() to ((if (original) p.initialTokens else p.tokens).firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f)
@@ -349,7 +349,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val x = phase * w
+            val x = phase.value * w
             val y = h * .80f
             val carWidth = w * .13f
             val carHeight = h * .09f
