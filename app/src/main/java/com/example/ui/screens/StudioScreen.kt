@@ -156,7 +156,7 @@ fun StudioScreen(
                                     color = TextPrimary,
                                 )
                                 Text(
-                                    text = "Bandingkan visual Asli vs Edit",
+                                    text = stringResource(R.string.ui_local_5),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                     maxLines = 1,
@@ -384,7 +384,7 @@ fun StudioScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "PostFX & Atmosfer",
+                                text = stringResource(R.string.ui_local_6),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                             )
@@ -477,7 +477,7 @@ fun StudioScreen(
                         if (cloud != null) {
                             QuickSliderRow(
                                 icon = Icons.Filled.Cloud,
-                                label = "Awan",
+                                label = stringResource(R.string.ui_local_7),
                                 value = cloud.second,
                                 initialValue = cloud.third,
                                 range = 0.0f..1.5f,
@@ -495,7 +495,7 @@ fun StudioScreen(
                             }
                             QuickSliderRow(
                                 icon = Icons.Filled.Water,
-                                label = "Kepadatan Kabut",
+                                label = stringResource(R.string.ui_local_8),
                                 value = fog.second,
                                 initialValue = fog.third,
                                 range = 0.0f..maxFog,
