@@ -53,6 +53,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.core.GtaTimeSlots
 import com.example.core.ParameterItem
+import com.example.core.ParameterEncyclopedia
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.GunmetalCard
 import com.example.ui.theme.HairlineBorder
@@ -79,6 +83,31 @@ fun ParameterEditSheet(
     var rawMode by remember { mutableStateOf(false) }
     var rawText by remember(parameter.id) { mutableStateOf(parameter.currentRaw) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    var showInfo by remember(parameter.id) { mutableStateOf(false) }
+    val english = LocalContext.current.resources.configuration.locales[0].language == "en"
+    if (showInfo) {
+        val explanation = ParameterEncyclopedia.lookup(parameter.tagName)
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(parameter.tagName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(parameter.category.localizedLabel())
+                    Text(parameter.group)
+                    Text(if (english) "Values: ${parameter.slotCount}" else "Jumlah nilai: ${parameter.slotCount}")
+                    Text(if (explanation == null) {
+                        if (english) "Specific function is not verified. Change cautiously and test in game."
+                        else "Fungsi spesifik belum terverifikasi. Ubah secara hati-hati dan uji di game."
+                    } else if (english) explanation.english else explanation.indonesian)
+                    if (explanation?.performanceWarning == true) {
+                        Text(stringResource(R.string.performance_warning_body), color = SunsetAmber)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("OK") } },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -112,6 +141,7 @@ fun ParameterEditSheet(
                         color = TextSecondary,
                     )
                 }
+                TextButton(onClick = { showInfo = true }) { Text("Info") }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = "Tutup", tint = TextSecondary)
                 }
