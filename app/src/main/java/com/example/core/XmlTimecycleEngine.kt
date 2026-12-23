@@ -195,6 +195,11 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
     fun totalParameterCount(): Int = paramList.size
     val isModifierFile: Boolean get() = rootTagName == "timecycle_modifier_data"
 
+    // Modifier pairs are raw values, not weather keyframes.
+    // Keep the second value intact during automatic RGB operations.
+    private fun automaticEditIndices(indices: Set<Int>): Set<Int> =
+        if (isModifierFile) setOf(0) else indices
+
     fun groupParameterCount(group: String): Int = paramsByGroup[group]?.size ?: 0
 
     fun snapshotParameters(group: String? = null): List<ParameterItem> =
@@ -309,7 +314,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
                 val mp = paramById[pid] ?: continue
                 val next = mp.currentTokens.toMutableList()
                 var changed = false
-                for (slot in slotIndices) {
+                for (slot in automaticEditIndices(slotIndices)) {
                     if (slot in next.indices && next[slot] != ParameterItem.PLACEHOLDER) {
                         val formatted = ColorMath.formatLikeToken(value.coerceAtLeast(0.0), mp.initialTokens[slot])
                         if (formatted != next[slot]) {
@@ -334,6 +339,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         activeSlotIndex: Int = 0,
         tintRgb: Triple<Float, Float, Float> = Triple(1f, 1f, 1f),
     ): Int {
+        if (isModifierFile && opType == BatchOpType.COPY_ACTIVE_SLOT) return 0
         val edits = mutableListOf<ParamEdit>()
         for (id in targetIds) {
             val mp = paramById[id] ?: continue
