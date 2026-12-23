@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -129,7 +131,7 @@ fun ColorsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Filled.ColorLens, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(36.dp))
-                    Text("Tidak ada grup warna RGB pada filter ini.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.ui_local_9), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else {
@@ -311,8 +313,8 @@ private fun ColorGroupCard(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("Atas: Asli", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Text("Bawah: Edit", style = MaterialTheme.typography.labelSmall, color = SunsetAmber)
+                            Text(stringResource(R.string.ui_local_10), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(stringResource(R.string.ui_local_11), style = MaterialTheme.typography.labelSmall, color = SunsetAmber)
                         }
                     }
                 } else {
