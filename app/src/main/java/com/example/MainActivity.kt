@@ -824,7 +824,10 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         val pending = previewDraft
         if (pending == null) state.parameters else state.parameters.map { p ->
             if (p.id != pending.first || p.tokens.isEmpty()) p
-            else p.copy(currentRaw = p.tokens.toMutableList().apply { this[0] = pending.second }.joinToString(" "))
+            else {
+                val tokens = p.tokens.toMutableList().apply { this[0] = pending.second }
+                p.copy(currentRaw = tokens.joinToString(" "), tokens = tokens)
+            }
         }
     }
     val sections = remember(state.parameters) {
