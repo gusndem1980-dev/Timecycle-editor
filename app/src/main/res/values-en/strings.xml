@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Timecycle Lab</string>
+    <string name="cd_compare">Compare before and after</string>
+    <string name="cd_fullscreen">Expand preview</string>
+    <string name="cd_play_cycle">Play 24-hour cycle</string>
+    <string name="cd_batch_edit">Batch edit parameters</string>
+    <string name="cd_undo">Undo changes</string>
+    <string name="cd_redo">Redo changes</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_swap_compare">Switch comparison mode</string>
+    <string name="compare_mode_split">Split</string>
+    <string name="compare_mode_crossfade">Fade</string>
+    <string name="compare_mode_side">Side by side</string>
+    <string name="compare_before">ORIGINAL</string>
+    <string name="compare_after">EDITED</string>
+    <string name="performance_warning_title">Performance warning</string>
+    <string name="performance_warning_body">High contrast and saturation, especially with the Colourful preset, may cause unstable FPS. Use moderate values.</string>
+    <string name="performance_continue">Continue</string>
+</resources>
