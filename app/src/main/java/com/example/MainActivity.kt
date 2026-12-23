@@ -819,6 +819,14 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
 @Composable
 private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleViewModel, modifier: Modifier) {
     var rangeMode by remember { mutableStateOf("Safe") }
+    var previewDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
+    val previewParameters = remember(state.parameters, previewDraft) {
+        val pending = previewDraft
+        if (pending == null) state.parameters else state.parameters.map { p ->
+            if (p.id != pending.first || p.tokens.isEmpty()) p
+            else p.copy(currentRaw = p.tokens.toMutableList().apply { this[0] = pending.second }.joinToString(" "))
+        }
+    }
     val sections = remember(state.parameters) {
         state.parameters.groupBy { p ->
             val tag = p.tagName.lowercase()
@@ -832,7 +840,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         }
     }
     Column(modifier = modifier.padding(horizontal = 16.dp)) {
-    com.example.ui.components.ModifierPreviewPanel(state.parameters)
+    com.example.ui.components.ModifierPreviewPanel(previewParameters)
     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -867,6 +875,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 var editError by remember(parameter.id) { mutableStateOf<String?>(null) }
                 val commit: (Float) -> Unit = { value ->
                     editError = viewModel.applyModifierScalar(parameter.id, value, rangeMode)
+                    previewDraft = null
                     if (editError != null) draft = current
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -879,7 +888,10 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
                     } else androidx.compose.material3.Slider(
                         value = draft.coerceIn(lower, upper),
-                        onValueChange = { draft = it },
+                        onValueChange = {
+                            draft = it
+                            previewDraft = parameter.id to com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, it, original, parameter.initialTokens[0], bounds, rangeMode)
+                        },
                         onValueChangeFinished = { commit(draft) },
                         valueRange = lower..upper,
                     )
