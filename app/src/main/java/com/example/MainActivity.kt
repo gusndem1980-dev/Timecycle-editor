@@ -842,10 +842,13 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             (tag.startsWith("light_") || tag.startsWith("ambient_")) &&
                 (tag.endsWith("_mult") || tag.endsWith("_intensity") || tag.endsWith("_strength"))
         }.toSet()
-        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags, "Lighting & Ambient Controls" to lightingTags)) {
+        val postFxTags = setOf("postfx_correct_contrast", "postfx_contrast", "postfx_saturation", "postfx_desaturation", "postfx_exposure", "postfx_intensity_bloom")
+        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags, "Lighting & Ambient Controls" to lightingTags, "PostFX Controls" to postFxTags)) {
         val quickParams = state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
         if (quickParams.isNotEmpty()) {
-            item { Text(heading, style = MaterialTheme.typography.titleMedium) }
+            item { Text(heading, style = MaterialTheme.typography.titleMedium)
+                if (heading == "PostFX Controls") Text("Test contrast and bloom changes in game. Slider ranges are not validated engine limits.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
             items(quickParams, key = { "quick:" + it.id }) { parameter ->
                 val current = parameter.tokens.first().toFloat()
                 val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
