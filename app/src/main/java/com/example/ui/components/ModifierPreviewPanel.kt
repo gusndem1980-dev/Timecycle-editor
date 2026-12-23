@@ -45,6 +45,13 @@ import com.example.core.ParameterItem
 fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember(context) { context.getSharedPreferences("modifier_preview", 0) }
+    var quality by remember { mutableStateOf(prefs.getString("quality", "Auto") ?: "Auto") }
+    val effectiveQuality = if (quality == "Auto") {
+        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        if (am.isLowRamDevice || Build.VERSION.SDK_INT < 31) "Low" else if (am.memoryClass < 256 || Build.VERSION.SDK_INT < 33) "Balanced" else "High"
+    } else quality
+    var qualityMenu by remember { mutableStateOf(false) }
     var screenshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var depthProfile by remember { mutableStateOf("Outdoor") }
     var loading by remember { mutableStateOf(false) }
@@ -81,9 +88,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(0.5f) }
-    LaunchedEffect(moving) {
+    LaunchedEffect(moving, effectiveQuality) {
         if (moving) while (true) {
-            delay(33L)
+            delay(if (effectiveQuality == "Low") 67L else 33L)
             phase = (phase + 0.012f) % 1f
         }
     }
@@ -127,6 +134,18 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                 }
                 if (screenshot != null) TextButton(onClick = { screenshot = null }) { Text("Reset scene") }
             }
+            Box {
+                TextButton(onClick = { qualityMenu = true }) { Text("Quality: $quality" + if (quality == "Auto") " ($effectiveQuality)" else "") }
+                DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                    listOf("Auto", "Low", "Balanced", "High").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            quality = option
+                            prefs.edit().putString("quality", option).apply()
+                            qualityMenu = false
+                        })
+                    }
+                }
+            }
             if (imageError) Text("Unable to decode image", color = MaterialTheme.colorScheme.error)
             if (screenshot != null) {
                 var depthMenu by remember { mutableStateOf(false) }
@@ -148,11 +167,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Original", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp), effectiveQuality)
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Modified", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp), effectiveQuality)
                 }
             }
         }
@@ -194,8 +213,8 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                                             translationX = pan.x; translationY = pan.y
                                         }) {
                                             val image = screenshot
-                                            if (image != null) ScreenshotComparison(image, parameters, original, depthProfile, previewHeight)
-                                            else ModifierScene(parameters, original, scene, false, phase, Modifier.fillMaxSize())
+                                            if (image != null) ScreenshotComparison(image, parameters, original, depthProfile, previewHeight, effectiveQuality)
+                                            else ModifierScene(parameters, original, scene, false, phase, Modifier.fillMaxSize(), effectiveQuality)
                                         }
                                     }
                                 }
@@ -209,7 +228,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
 }
 
 @Composable
-private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, scene: String, moving: Boolean, phase: Float, modifier: Modifier) {
+private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, scene: String, moving: Boolean, phase: Float, modifier: Modifier, quality: String = "High") {
     val values = remember(parameters, original) {
         parameters.associate { p ->
             p.tagName.lowercase() to ((if (original) p.initialTokens else p.tokens).firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f)
@@ -230,8 +249,8 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         tone *= matrix
         ColorFilter.colorMatrix(tone)
     }
-    val shaderEffect = remember(contrast, saturation, exposure, bloom) {
-        if (Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f)) {
+    val shaderEffect = remember(contrast, saturation, exposure, bloom, quality) {
+        if (quality == "High" && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f)) {
             runCatching { ModifierPostFxShader.effect(contrast, saturation, exposure, bloom) }.getOrNull()
         } else null
     }
@@ -246,7 +265,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         (color.blue * lightIntensity * lighting.channel(values, "b")).coerceIn(0f, 1f),
         color.alpha
     )
-    val nativeBlur = Build.VERSION.SDK_INT >= 31
+    val nativeBlur = quality != "Low" && Build.VERSION.SDK_INT >= 31
         Box(modifier.clipToBounds().then(if (shaderEffect != null) Modifier.graphicsLayer { renderEffect = shaderEffect } else Modifier).drawWithContent {
             if (shaderEffect != null || (contrast == 1f && saturation == 1f && exposure == 0f)) drawContent() else {
                 val paint = Paint().apply { colorFilter = filter }
@@ -305,7 +324,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.22f,y+carHeight))
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.78f,y+carHeight))
         }
-        if (bloom > 0f && shaderEffect == null) Canvas(Modifier.fillMaxSize()) {
+        if (quality != "Low" && bloom > 0f && shaderEffect == null) Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width * .72f, size.height * .20f)
             val radius = size.minDimension * .45f
             drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE6AD).copy(alpha = bloom * .12f), Color.Transparent), center, radius), radius, center)
@@ -314,7 +333,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
 }
 
 @Composable
-private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String, previewHeight: Dp = 100.dp) {
+private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String, previewHeight: Dp = 100.dp, quality: String = "High") {
     val delta = remember(parameters, original) {
         parameters.associate { p ->
             val before = p.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
@@ -355,8 +374,8 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
                 com.example.core.ModifierDofPreview.radius(fogProfiles.first, distance)).coerceIn(0f,18f)
         }
     }
-    val effect = remember(contrast,saturation,exposure,bloom) {
-        if (Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
+    val effect = remember(contrast,saturation,exposure,bloom,quality) {
+        if (quality == "High" && Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
             runCatching { ModifierPostFxShader.effect(contrast,saturation,exposure,bloom) }.getOrNull()
         else null
     }
@@ -370,9 +389,9 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
     }
     Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds().then(if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier)) {
         Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
-            modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
+            modifier = Modifier.fillMaxSize().then(if (quality != "Low" && Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
             contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
-        if (!original && Build.VERSION.SDK_INT >= 31) {
+        if (!original && quality == "High" && Build.VERSION.SDK_INT >= 31) {
             depthBlur.forEachIndexed { index, radius ->
                 if (radius > .05f) {
                     Box(Modifier.fillMaxSize().drawWithContent {
