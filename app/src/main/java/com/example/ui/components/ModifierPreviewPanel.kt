@@ -41,6 +41,26 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import com.example.core.ParameterItem
 
+private fun previewImageLimit(quality: String): Int = when (quality) {
+    "Low" -> 960
+    "Balanced" -> 1280
+    else -> 1600
+}
+
+private fun decodePreviewBitmap(limit: Int, open: () -> java.io.InputStream?): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    require(bounds.outWidth > 0 && bounds.outHeight > 0)
+    var sample = 1
+    while ((maxOf(bounds.outWidth, bounds.outHeight).toLong() + sample - 1) / sample > limit) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        inScaled = false
+    }
+    return open()?.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
+}
+
 @Composable
 fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val context = LocalContext.current
@@ -63,13 +83,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             scope.launch {
                 try {
                     val decoded = withContext(Dispatchers.IO) {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                        require(bounds.outWidth > 0 && bounds.outHeight > 0)
-                        var sample = 1
-                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }?.asImageBitmap()
+                        decodePreviewBitmap(previewImageLimit(effectiveQuality)) {
+                            context.contentResolver.openInputStream(uri)
+                        }
                     }
                     if (decoded != null) { screenshot = decoded; depthProfile = "Outdoor" } else imageError = true
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -88,8 +104,8 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(0.5f) }
-    LaunchedEffect(moving, effectiveQuality) {
-        if (moving) while (true) {
+    LaunchedEffect(moving, effectiveQuality, screenshot != null) {
+        if (moving && screenshot == null) while (true) {
             delay(if (effectiveQuality == "Low") 67L else 33L)
             phase = (phase + 0.012f) % 1f
         }
@@ -119,7 +135,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                                     scope.launch {
                                         try {
                                             val decoded = withContext(Dispatchers.IO) {
-                                                context.assets.open("modifier_scenes/$name.jpg").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                                                decodePreviewBitmap(previewImageLimit(effectiveQuality)) {
+                                                    context.assets.open("modifier_scenes/$name.jpg")
+                                                }
                                             }
                                             if (decoded != null) { screenshot = decoded; depthProfile = if (name == "underwater") "Underwater" else category; imageError = false } else imageError = true
                                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
