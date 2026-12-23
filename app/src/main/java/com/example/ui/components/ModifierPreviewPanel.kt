@@ -13,6 +13,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import com.example.core.ParameterItem
 
@@ -63,7 +69,19 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
     }
     val fogColor = Color((values["fog_col_r"] ?: 0.72f).coerceIn(0f, 1f), (values["fog_col_g"] ?: 0.76f).coerceIn(0f, 1f), (values["fog_col_b"] ?: 0.80f).coerceIn(0f, 1f))
     fun fogAt(distance: Float, height: Float) = fogColor.copy(alpha = com.example.core.ModifierFogPreview.opacity(values, distance, height))
-    val exposure = (values["postfx_exposure"] ?: 0f).coerceIn(-1f, 1f)
+    val exposure = (values["postfx_exposure"] ?: 0f).coerceIn(-2f, 2f)
+    val contrast = ((values["postfx_correct_contrast"] ?: 1f) * (values["postfx_contrast"] ?: 1f)).coerceIn(0f, 3f)
+    val saturation = ((values["postfx_saturation"] ?: 1f) * (1f - (values["postfx_desaturation"] ?: 0f).coerceIn(0f, 1f))).coerceIn(0f, 3f)
+    val bloom = (values["postfx_intensity_bloom"] ?: 0f).coerceIn(0f, 3f)
+    val filter = remember(contrast, saturation, exposure) {
+        val matrix = ColorMatrix()
+        matrix.setToSaturation(saturation)
+        val gain = contrast * Math.pow(2.0, exposure.toDouble()).toFloat()
+        val offset = (1f - contrast) * 127.5f
+        val tone = ColorMatrix(floatArrayOf(gain,0f,0f,0f,offset, 0f,gain,0f,0f,offset, 0f,0f,gain,0f,offset, 0f,0f,0f,1f,0f))
+        tone *= matrix
+        ColorFilter.colorMatrix(tone)
+    }
     val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
     val environmentBlur = (values["environmental_blur_size"] ?: 0f).coerceIn(0f, 10f) * 2.4f
     val motionBlur = (values["postfx_motionblurlength"] ?: 0f).coerceIn(0f, 10f) / 10f
@@ -76,7 +94,15 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         color.alpha
     )
     val nativeBlur = Build.VERSION.SDK_INT >= 31
-        Box(modifier.clipToBounds().then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
+        Box(modifier.clipToBounds().drawWithContent {
+            if (contrast == 1f && saturation == 1f && exposure == 0f) drawContent() else {
+                val paint = Paint().apply { colorFilter = filter }
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(Offset.Zero, size), paint)
+                    try { drawContent() } finally { canvas.restore() }
+                }
+            }
+        }.then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
         Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur(environmentBlur.dp) else Modifier)) {
             val w = size.width
             val h = size.height
@@ -126,8 +152,10 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.22f,y+carHeight))
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.78f,y+carHeight))
         }
-        if (exposure != 0f) Canvas(Modifier.fillMaxSize()) {
-            drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
+        if (bloom > 0f) Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width * .72f, size.height * .20f)
+            val radius = size.minDimension * .45f
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE6AD).copy(alpha = bloom * .12f), Color.Transparent), center, radius), radius, center)
         }
         }
 }
