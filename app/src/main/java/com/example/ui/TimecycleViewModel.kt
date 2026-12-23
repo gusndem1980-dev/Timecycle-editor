@@ -1045,6 +1045,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateScalarByKeyword(keyword: String, newValue: Float) {
         val e = engine ?: return
         val state = _uiState.value
+        val group = previewGroup()
+        val scopedParams = state.parameters.filter { group == null || it.group == group }
         val candidates = when (keyword) {
             "postfx_saturation" -> listOf("postfx_saturation", "postfx_desaturation")
             "cloud_density" -> listOf("cloud_density", "sky_cloud_overall_strength", "sky_cloud_density_mult")
@@ -1052,9 +1054,9 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             else -> listOf(keyword)
         }
         val param = candidates.firstNotNullOfOrNull { kw ->
-            state.parameters.firstOrNull { it.tagName.equals(kw, ignoreCase = true) }
+            scopedParams.firstOrNull { it.tagName.equals(kw, ignoreCase = true) }
         } ?: candidates.firstNotNullOfOrNull { kw ->
-            state.parameters.firstOrNull { it.tagName.contains(kw, ignoreCase = true) }
+            scopedParams.firstOrNull { it.tagName.contains(kw, ignoreCase = true) }
         } ?: return
 
         val slot = state.activeSlotIndex.coerceIn(0, (param.slotCount - 1).coerceAtLeast(0))
@@ -1140,7 +1142,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
-        val targets = state.parameters.filter { it.id in scopeTargets && (categories.isEmpty() || it.category in categories) }.map { it.id }.toSet()
+        val targets = state.parameters.filter { matchesEditGroup(it.group, state.selectedGroup) && it.id in scopeTargets && (categories.isEmpty() || it.category in categories) }.map { it.id }.toSet()
         if (targets.isEmpty() || slotIndices.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Pilih minimal 1 parameter dan 1 slot waktu.") }
             return
@@ -1176,7 +1178,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
                             }
                             val ids = eng.snapshotParameters().filter { param ->
-                                if (categories.isNotEmpty() && param.category !in categories) false
+                                if (!matchesEditGroup(param.group, state.selectedGroup)) false
+                                else if (categories.isNotEmpty() && param.category !in categories) false
                                 else if (scope == BatchTargetScope.ALL) true
                                 else if (path == activePath) param.id in targets
                                 else param.tagName in selectedTags
@@ -1236,8 +1239,15 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun applyMacroToEngine(e: XmlTimecycleEngine, macroId: String): Int {
-        val parameters = e.snapshotParameters()
+    private fun matchesEditGroup(group: String, selected: String): Boolean {
+        if (selected == TimecycleUiState.ALL_GROUPS) return true
+        val region = selected.substringAfterLast(" / ").takeIf { it.startsWith("region: ", ignoreCase = true) }
+        return if (region != null) group.substringAfterLast(" / ").equals(region, ignoreCase = true)
+        else group == selected
+    }
+
+    private fun applyMacroToEngine(e: XmlTimecycleEngine, macroId: String, selectedGroup: String): Int {
+        val parameters = e.snapshotParameters().filter { matchesEditGroup(it.group, selectedGroup) }
                 return when (macroId) {
                     "brighter_day" -> {
                         val ids = parameters.filter {
@@ -1314,7 +1324,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 }
                                 if (edits.isNotEmpty()) eng.applyEditsAtomic("Pulihkan Edit File", edits)
                             }
-                            val count = applyMacroToEngine(eng, macroId)
+                            val count = applyMacroToEngine(eng, macroId, state.selectedGroup)
                             if (count > 0) {
                                 WorkspaceBatchResult(path, eng.exportBytes(), eng.modifiedCount(), count,
                                     if (path == activePath) eng else null)
@@ -1342,7 +1352,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val count = withContext(Dispatchers.Default) {
-                applyMacroToEngine(e, macroId)
+                applyMacroToEngine(e, macroId, state.selectedGroup)
             }
             _uiState.update { it.copy(isBatchSheetOpen = false) }
             syncStateFromEngine(
