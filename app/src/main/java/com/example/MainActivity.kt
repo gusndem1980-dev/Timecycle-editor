@@ -23,6 +23,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -299,6 +303,9 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (state.rootTagName == "timecycle_modifier_data") {
+                        ModifierSelector(state, viewModel::selectGroup)
+                    }
                     state.previewScene?.let { scene ->
                         GtaPreviewCanvas(
                             scene = scene,
@@ -315,7 +322,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                             onToggleExpand = viewModel::togglePreviewExpanded,
                         )
                     }
-                    TimeSlotScrubber(
+                    if (state.rootTagName != "timecycle_modifier_data") TimeSlotScrubber(
                         activeSlotIndex = state.activeSlotIndex,
                         isPlaying = state.isPlayingCycle,
                         onSelectSlot = viewModel::selectSlot,
@@ -373,6 +380,9 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         .padding(innerPadding),
                 ) {
                     val showPreview = state.selectedTab != StudioTab.WORKSPACE
+                    if (showPreview && state.rootTagName == "timecycle_modifier_data") {
+                        ModifierSelector(state, viewModel::selectGroup)
+                    }
                     if (showPreview && state.groupNames.count { it.contains("region: ", ignoreCase = true) } > 1) {
                         RegionSelector(state = state, onSelect = viewModel::selectGroup)
                     }
@@ -768,4 +778,37 @@ private fun LanguageSelector() {
             confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } },
         )
     }
+}
+
+
+@Composable
+private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val groups = remember(state.groupNames, query) {
+        state.groupNames.filter { it.substringAfterLast("modifier: ").contains(query.trim(), ignoreCase = true) }
+    }
+    TextButton(onClick = { query = ""; open = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("Modifier: " + state.selectedGroup.substringAfterLast("modifier: ") +
+            " (" + state.parameters.size + ")", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Modifier (" + groups.size + "/" + state.groupNames.size + ")") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = query, onValueChange = { query = it },
+                    label = { Text(if (Locale.getDefault().language == "id") "Cari modifier" else "Search modifier") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(groups, key = { it }) { group ->
+                        TextButton(onClick = { onSelect(group); open = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text((if (group == state.selectedGroup) "✓ " else "") + group.substringAfterLast("modifier: "))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } }
+    )
 }
