@@ -453,7 +453,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(color = SunsetAmber)
-                        Text("Memproses file…", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        Text(stringResource(R.string.ui_local_0), style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                     }
                 }
             }
@@ -507,7 +507,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
         AlertDialog(
             onDismissRequest = viewModel::clearError,
             containerColor = GunmetalCard,
-            title = { Text("Perhatian", color = TextPrimary) },
+            title = { Text(stringResource(R.string.ui_local_1), color = TextPrimary) },
             text = { Text(msg, color = TextSecondary) },
             confirmButton = {
                 TextButton(onClick = viewModel::clearError) { Text("OK", color = SunsetAmber) }
@@ -519,7 +519,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
         AlertDialog(
             onDismissRequest = { showRestoreConfirm = false },
             containerColor = GunmetalCard,
-            title = { Text("Pulihkan Nilai Awal?", color = TextPrimary) },
+            title = { Text(stringResource(R.string.ui_local_2), color = TextPrimary) },
             text = {
                 Text(
                     "Semua perubahan (${state.modifiedCount} parameter) akan dikembalikan ke isi file semula.",
@@ -527,7 +527,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showRestoreConfirm = false }) { Text("Batal", color = TextSecondary) }
+                TextButton(onClick = { showRestoreConfirm = false }) { Text(stringResource(R.string.ui_local_3), color = TextSecondary) }
             },
             confirmButton = {
                 TextButton(
@@ -536,7 +536,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         viewModel.restoreOriginal()
                     },
                 ) {
-                    Text("Pulihkan", color = SunsetAmber)
+                    Text(stringResource(R.string.ui_local_4), color = SunsetAmber)
                 }
             },
         )
