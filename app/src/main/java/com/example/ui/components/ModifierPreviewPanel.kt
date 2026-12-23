@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.drawWithContent
@@ -289,6 +290,12 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
     val exposure = (delta["postfx_exposure"] ?: 0f).coerceIn(-2f,2f)
     val bloom = (delta["postfx_intensity_bloom"] ?: 0f).coerceIn(0f,3f)
     val blur = ((delta["screen_blur_intensity"] ?: 0f)*24f + (delta["environmental_blur_size"] ?: 0f)*2.4f).coerceIn(0f,24f)
+    val depthBlur = remember(fogProfiles, distances, original) {
+        distances.map { distance ->
+            if (original) 0f else (com.example.core.ModifierDofPreview.radius(fogProfiles.second, distance) -
+                com.example.core.ModifierDofPreview.radius(fogProfiles.first, distance)).coerceIn(0f,18f)
+        }
+    }
     val effect = remember(contrast,saturation,exposure,bloom) {
         if (Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f))
             runCatching { ModifierPostFxShader.effect(contrast,saturation,exposure,bloom) }.getOrNull()
@@ -306,6 +313,28 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
         Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
             modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
             contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
+        if (!original && Build.VERSION.SDK_INT >= 31) {
+            depthBlur.forEachIndexed { index, radius ->
+                if (radius > .05f) {
+                    Box(Modifier.fillMaxSize().drawWithContent {
+                        val scale = minOf(size.width / image.width, size.height / image.height)
+                        val w = image.width * scale
+                        val h = image.height * scale
+                        val left = (size.width-w)/2f
+                        val top = (size.height-h)/2f
+                        val edges = listOf(0f,.30f,.65f,1f)
+                        clipRect(left, top+h*edges[index], left+w, top+h*edges[index+1]) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }) {
+                        Image(image, contentDescription = null,
+                            modifier = Modifier.fillMaxSize().blur((radius+blur).coerceAtMost(24f).dp),
+                            contentScale = ContentScale.Fit,
+                            colorFilter = if (effect == null) filter else null)
+                    }
+                }
+            }
+        }
         if (!original) Canvas(Modifier.fillMaxSize()) {
             val scale = minOf(size.width / image.width, size.height / image.height)
             val w = image.width * scale
