@@ -436,12 +436,14 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             .map { DiffEntry(it.id, it.tagName, it.group, it.initialRaw, it.currentRaw) }
     }
 
-    fun samplePreviewScene(hour: Float, useOriginal: Boolean = false): PreviewSceneState {
+    fun samplePreviewScene(hour: Float, useOriginal: Boolean = false, group: String? = null): PreviewSceneState {
+        val previewParams = if (group == null) paramList else paramList.filter { it.group == group }
+        val previewColors = if (group == null) colorLinks else colorLinks.filter { it.group == group }
         fun sampleFloat(keywords: List<String>, default: Float): Float {
-            val match = paramList.firstOrNull { mp ->
+            val match = previewParams.firstOrNull { mp ->
                 val low = mp.tagName.lowercase()
                 keywords.any { it == low }
-            } ?: paramList.firstOrNull { mp ->
+            } ?: previewParams.firstOrNull { mp ->
                 val low = mp.tagName.lowercase()
                 keywords.any { it in low }
             } ?: return default
@@ -451,10 +453,10 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         }
 
         fun sampleColor(baseNames: List<String>, default: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color {
-            val link = colorLinks.firstOrNull { l ->
+            val link = previewColors.firstOrNull { l ->
                 val low = l.baseName.lowercase()
                 baseNames.any { it == low }
-            } ?: colorLinks.firstOrNull { l ->
+            } ?: previewColors.firstOrNull { l ->
                 val low = l.baseName.lowercase()
                 baseNames.any { it in low }
             }
