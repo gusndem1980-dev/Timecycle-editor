@@ -842,6 +842,18 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             }
         }
     }
+    val quickSections = remember(state.parameters) {
+        val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
+        val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
+        val lightingTags = state.parameters.map { it.tagName.lowercase() }.filter { tag ->
+            (tag.startsWith("light_") || tag.startsWith("ambient_")) &&
+                (tag.endsWith("_mult") || tag.endsWith("_intensity") || tag.endsWith("_strength"))
+        }.toSet()
+        val postFxTags = setOf("postfx_correct_contrast", "postfx_contrast", "postfx_saturation", "postfx_desaturation", "postfx_exposure", "postfx_intensity_bloom")
+        listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags, "Lighting & Ambient Controls" to lightingTags, "PostFX Controls" to postFxTags).map { (heading, tags) ->
+            heading to state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
+        }
+    }
     Column(modifier = modifier.padding(horizontal = 16.dp)) {
     com.example.ui.components.ModifierPreviewPanel(previewParameters)
     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -856,15 +868,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             }
             Text(if (rangeMode == "Expert") "Raw editing: no recommended numeric bounds." else "Relative slider limits only; not verified GTA V safety limits. Raw editing remains available in Expert.", style = MaterialTheme.typography.bodySmall)
         }
-        val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
-        val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
-        val lightingTags = state.parameters.map { it.tagName.lowercase() }.filter { tag ->
-            (tag.startsWith("light_") || tag.startsWith("ambient_")) &&
-                (tag.endsWith("_mult") || tag.endsWith("_intensity") || tag.endsWith("_strength"))
-        }.toSet()
-        val postFxTags = setOf("postfx_correct_contrast", "postfx_contrast", "postfx_saturation", "postfx_desaturation", "postfx_exposure", "postfx_intensity_bloom")
-        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags, "Lighting & Ambient Controls" to lightingTags, "PostFX Controls" to postFxTags)) {
-        val quickParams = state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
+        for ((heading, quickParams) in quickSections) {
         if (quickParams.isNotEmpty()) {
             item { Text(heading, style = MaterialTheme.typography.titleMedium)
                 if (heading == "PostFX Controls") Text("Test contrast and bloom changes in game. Slider ranges are not validated engine limits.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
