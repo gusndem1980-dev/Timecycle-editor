@@ -837,9 +837,11 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             Text(state.selectedGroup.substringAfterLast("modifier: "), color = TextSecondary)
         }
         val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
-        val quickParams = state.parameters.filter { it.tagName.lowercase() in quickTags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
+        val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
+        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags)) {
+        val quickParams = state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
         if (quickParams.isNotEmpty()) {
-            item { Text("Fog & Blur Quick Controls", style = MaterialTheme.typography.titleMedium) }
+            item { Text(heading, style = MaterialTheme.typography.titleMedium) }
             items(quickParams, key = { "quick:" + it.id }) { parameter ->
                 val current = parameter.tokens.first().toFloat()
                 val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
@@ -855,7 +857,9 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(parameter.tagName)
                     Text(draft.toString(), color = TextSecondary)
-                    androidx.compose.material3.Slider(
+                    if (parameter.tagName.equals("dof_enable_hq", true)) {
+                        androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
+                    } else androidx.compose.material3.Slider(
                         value = draft.coerceIn(lower, upper),
                         onValueChange = { draft = it },
                         onValueChangeFinished = { commit(draft) },
@@ -867,6 +871,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                     }
                 }
             }
+        }
         }
         if (state.colorGroups.isNotEmpty()) {
             item { Text("RGB Colors", style = MaterialTheme.typography.titleMedium) }
