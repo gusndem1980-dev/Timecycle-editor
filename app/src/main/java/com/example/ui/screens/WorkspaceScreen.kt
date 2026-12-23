@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -171,7 +173,7 @@ fun WorkspaceScreen(
                             modifier = Modifier.weight(1f).testTag("open_zip_button"),
                         ) {
                             Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(" Impor ZIP")
+                            Text(stringResource(R.string.ui_local_14))
                         }
                     }
 
@@ -186,7 +188,7 @@ fun WorkspaceScreen(
                                 modifier = Modifier.weight(1f).testTag("export_workspace_zip_button"),
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(" Ekspor ZIP")
+                                Text(stringResource(R.string.ui_local_15))
                             }
                         }
                         OutlinedButton(
@@ -194,7 +196,7 @@ fun WorkspaceScreen(
                             modifier = Modifier.weight(1f).testTag("export_xml_button"),
                         ) {
                             Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(" Ekspor XML")
+                            Text(stringResource(R.string.ui_local_16))
                         }
                     }
 
@@ -209,7 +211,7 @@ fun WorkspaceScreen(
                                 modifier = Modifier.weight(1f).testTag("save_direct_button"),
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(" Simpan Langsung")
+                                Text(stringResource(R.string.ui_local_17))
                             }
                         }
                     }
@@ -223,7 +225,7 @@ fun WorkspaceScreen(
                             modifier = Modifier.weight(1f).testTag("backup_xml_button"),
                         ) {
                             Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(" Backup Asli")
+                            Text(stringResource(R.string.ui_local_18))
                         }
                         OutlinedButton(
                             onClick = onRestoreOriginal,
@@ -231,7 +233,7 @@ fun WorkspaceScreen(
                             modifier = Modifier.weight(1f).testTag("restore_original_button"),
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(" Pulihkan")
+                            Text(stringResource(R.string.ui_local_19))
                         }
                     }
                 }
@@ -261,7 +263,7 @@ fun WorkspaceScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Daftar Target 21 XML", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(stringResource(R.string.ui_local_20), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
                                     text = "$matchedTotal/21 acuan (${state.workspaceWeatherMatched}/17 Weather • ${state.workspaceModifierMatched}/4 Modifier)",
                                     style = MaterialTheme.typography.bodySmall,
@@ -390,7 +392,7 @@ fun WorkspaceScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Settings, contentDescription = null, tint = PacificCyan, modifier = Modifier.size(18.dp))
-                        Text("Auto-Save & Preferensi", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text(stringResource(R.string.ui_local_21), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
 
                     Row(
@@ -399,7 +401,7 @@ fun WorkspaceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Save Langsung ke File XML", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            Text(stringResource(R.string.ui_local_22), style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             val statusText = when (state.autoSaveStatus) {
                                 AutoSaveStatus.SAVED -> "Tersimpan otomatis ${state.lastSavedTimeLabel.orEmpty()}"
                                 AutoSaveStatus.SAVING -> "Menyimpan perubahan…"
@@ -427,7 +429,7 @@ fun WorkspaceScreen(
 
                     if (state.hasAutoBackup) {
                         Text(
-                            text = "Cadangan otomatis file asli tersimpan aman sebelum penimpaan pertama.",
+                            text = stringResource(R.string.ui_local_23),
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldLive,
                         )
@@ -441,9 +443,9 @@ fun WorkspaceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Format RGB 0–255", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                            Text(stringResource(R.string.ui_local_24), style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             Text(
-                                text = "Matikan untuk nilai HDR desimal 0.00–1.00",
+                                text = stringResource(R.string.ui_local_25),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
@@ -477,7 +479,7 @@ fun WorkspaceScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(Icons.Filled.Difference, contentDescription = null, tint = SunsetAmber, modifier = Modifier.size(18.dp))
-                            Text("Ringkasan Perubahan", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(stringResource(R.string.ui_local_26), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         }
                         Text(
                             text = "${state.diffEntries.size} diubah",
@@ -488,7 +490,7 @@ fun WorkspaceScreen(
 
                     if (state.diffEntries.isEmpty()) {
                         Text(
-                            text = "Belum ada perubahan dibanding file awal. Edit warna atau parameter untuk melihat diff di sini.",
+                            text = stringResource(R.string.ui_local_27),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -556,7 +558,7 @@ fun WorkspaceScreen(
                         Column {
                             Text("GitHub Actions CI/CD", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                             Text(
-                                text = "Workflow build & rilis otomatis siap pakai",
+                                text = stringResource(R.string.ui_local_28),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
