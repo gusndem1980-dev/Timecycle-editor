@@ -21,6 +21,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -359,6 +362,9 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         .padding(innerPadding),
                 ) {
                     val showPreview = state.selectedTab != StudioTab.WORKSPACE
+                    if (showPreview && state.groupNames.count { it.contains("region: ", ignoreCase = true) } > 1) {
+                        RegionSelector(state = state, onSelect = viewModel::selectGroup)
+                    }
                     if (showPreview && state.previewScene != null) {
                         val previewHeight = when {
                             state.isPreviewExpanded -> 310.dp
@@ -692,5 +698,34 @@ private fun activeSceneBadge(state: TimecycleUiState): String {
         TimecycleTemplates.all.find { it.id == state.activeTemplateId }?.title ?: "PRESET"
     } else {
         state.filename.substringBeforeLast('.').take(12).uppercase()
+    }
+}
+
+@Composable
+private fun RegionSelector(state: TimecycleUiState, onSelect: (String) -> Unit) {
+    val regions = state.groupNames.filter { it.contains("region: ", ignoreCase = true) }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Region", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        for (group in regions + TimecycleUiState.ALL_GROUPS) {
+            val label = if (group == TimecycleUiState.ALL_GROUPS) "ALL" else group.substringAfterLast("region: ")
+            FilterChip(
+                selected = state.selectedGroup == group,
+                onClick = { onSelect(group) },
+                label = { Text(label) },
+                modifier = Modifier.testTag("region_" + label.lowercase()),
+            )
+        }
+    }
+    if (state.selectedGroup == TimecycleUiState.ALL_GROUPS) {
+        Text(
+            "Preview: URBAN jika tersedia • daftar: semua region",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
     }
 }
