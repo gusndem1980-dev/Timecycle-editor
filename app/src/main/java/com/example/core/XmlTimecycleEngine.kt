@@ -193,11 +193,16 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
     fun redoLabel(): String? = redoStack.peekFirst()?.label
     fun modifiedCount(): Int = paramList.count { it.currentRaw != it.initialRaw }
     fun totalParameterCount(): Int = paramList.size
-    fun snapshotParameters(): List<ParameterItem> = paramList.map { it.toImmutable() }
+    val isModifierFile: Boolean get() = rootTagName == "timecycle_modifier_data"
+
+    fun groupParameterCount(group: String): Int = paramsByGroup[group]?.size ?: 0
+
+    fun snapshotParameters(group: String? = null): List<ParameterItem> =
+        (if (group == null) paramList else paramsByGroup[group].orEmpty()).map { it.toImmutable() }
     fun parameterById(id: String): ParameterItem? = paramById[id]?.toImmutable()
 
-    fun snapshotColorGroups(): List<RgbColorGroup> {
-        return colorLinks.mapNotNull { link ->
+    fun snapshotColorGroups(group: String? = null): List<RgbColorGroup> {
+        return (if (group == null) colorLinks.asSequence() else colorLinks.asSequence().filter { it.group == group }).mapNotNull { link ->
             val rParam = paramById[link.rId] ?: return@mapNotNull null
             val gParam = paramById[link.gId] ?: return@mapNotNull null
             val bParam = paramById[link.bId] ?: return@mapNotNull null
@@ -263,7 +268,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
                     initialRawChannels = initRaws,
                 )
             }
-        }
+        }.toList()
     }
 
     fun editParameterRaw(paramId: String, newRawValue: String, label: String = "Edit Parameter"): Boolean {
