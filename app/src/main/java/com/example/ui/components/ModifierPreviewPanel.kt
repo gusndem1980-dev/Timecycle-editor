@@ -83,9 +83,29 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             }
         }
     }
+    val powerManager = remember(context) {
+        context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    }
+    var thermalStatus by remember { mutableStateOf(0) }
+    LaunchedEffect(powerManager, quality) {
+        if (quality == "Auto" && Build.VERSION.SDK_INT >= 29) {
+            var recoverySamples = 0
+            while (true) {
+                val observed = powerManager.currentThermalStatus
+                if (observed >= thermalStatus) {
+                    thermalStatus = observed
+                    recoverySamples = 0
+                } else if (++recoverySamples >= 6) {
+                    thermalStatus = observed
+                    recoverySamples = 0
+                }
+                delay(5000L)
+            }
+        }
+    }
     val effectiveQuality = if (quality == "Auto") {
-        if (memoryPressure || activityManager.isLowRamDevice || Build.VERSION.SDK_INT < 31) "Low"
-        else if (activityManager.memoryClass < 256 || Build.VERSION.SDK_INT < 33) "Balanced"
+        if (memoryPressure || thermalStatus >= 3 || activityManager.isLowRamDevice || Build.VERSION.SDK_INT < 31) "Low"
+        else if (thermalStatus >= 2 || activityManager.memoryClass < 256 || Build.VERSION.SDK_INT < 33) "Balanced"
         else "High"
     } else quality
     var qualityMenu by remember { mutableStateOf(false) }
