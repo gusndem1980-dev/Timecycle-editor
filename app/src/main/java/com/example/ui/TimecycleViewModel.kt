@@ -316,8 +316,17 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    private fun previewGroup(): String? {
+        val state = _uiState.value
+        return state.selectedGroup.takeUnless { it == TimecycleUiState.ALL_GROUPS }
+            ?: state.groupNames.firstOrNull { it.endsWith("region: URBAN", ignoreCase = true) }
+            ?: state.groupNames.firstOrNull { it != TimecycleUiState.ALL_GROUPS }
+    }
+
     fun selectGroup(group: String) {
-        _uiState.update { it.copy(selectedGroup = group) }
+        if (group !in _uiState.value.groupNames) return
+        _uiState.update { it.copy(selectedGroup = group, selectedParamIds = emptySet(), editingColorGroup = null, editingParameter = null) }
+        syncStateFromEngine()
     }
 
     fun selectCategory(category: ParameterCategory) {
@@ -336,8 +345,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val h = ((hour % 24f) + 24f) % 24f
         val slot = GtaTimeSlots.nearestSlotIndex(h)
         val e = engine
-        val live = e?.samplePreviewScene(h, useOriginal = false)
-        val orig = e?.samplePreviewScene(h, useOriginal = true)
+        val live = e?.samplePreviewScene(h, useOriginal = false, group = previewGroup())
+        val orig = e?.samplePreviewScene(h, useOriginal = true, group = previewGroup())
         _uiState.update {
             it.copy(
                 previewHour = h,
@@ -356,8 +365,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 activeSlotIndex = clamped,
                 previewHour = hour,
-                previewScene = e?.samplePreviewScene(hour, useOriginal = false),
-                originalPreviewScene = e?.samplePreviewScene(hour, useOriginal = true),
+                previewScene = e?.samplePreviewScene(hour, useOriginal = false, group = previewGroup()),
+                originalPreviewScene = e?.samplePreviewScene(hour, useOriginal = true, group = previewGroup()),
             )
         }
     }
@@ -738,7 +747,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         isTemplate = false,
                         rootTagName = loaded.rootTagName,
                         groupNames = listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
-                        selectedGroup = TimecycleUiState.ALL_GROUPS,
+                        selectedGroup = loaded.groupNames.firstOrNull { it.endsWith("region: URBAN", ignoreCase = true) }
+                            ?: TimecycleUiState.ALL_GROUPS,
                         selectedCategory = ParameterCategory.ALL,
                         selectedParamIds = emptySet(),
                         searchQuery = "",
@@ -884,7 +894,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         activeSourceNote = sourceNote,
                         rootTagName = loaded.rootTagName,
                         groupNames = listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
-                        selectedGroup = TimecycleUiState.ALL_GROUPS,
+                        selectedGroup = loaded.groupNames.firstOrNull { it.endsWith("region: URBAN", ignoreCase = true) }
+                            ?: TimecycleUiState.ALL_GROUPS,
                         selectedCategory = ParameterCategory.ALL,
                         selectedParamIds = emptySet(),
                         searchQuery = "",
@@ -955,10 +966,12 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openColorPickerByKeyword(keyword: String) {
         val candidates = colorKeywordAliases(keyword)
+        val group = previewGroup()
+        val scopedColors = _uiState.value.colorGroups.filter { group == null || it.group == group }
         val cg = candidates.firstNotNullOfOrNull { kw ->
-            _uiState.value.colorGroups.firstOrNull { it.baseName.equals(kw, ignoreCase = true) }
+            scopedColors.firstOrNull { it.baseName.equals(kw, ignoreCase = true) }
         } ?: candidates.firstNotNullOfOrNull { kw ->
-            _uiState.value.colorGroups.firstOrNull { it.baseName.contains(kw, ignoreCase = true) }
+            scopedColors.firstOrNull { it.baseName.contains(kw, ignoreCase = true) }
         }
         if (cg != null) {
             _uiState.update { it.copy(editingColorGroup = cg) }
@@ -1476,8 +1489,8 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val params = e.snapshotParameters()
         val colors = e.snapshotColorGroups()
         val diffs = e.diffEntries()
-        val live = e.samplePreviewScene(hour, useOriginal = false)
-        val orig = e.samplePreviewScene(hour, useOriginal = true)
+        val live = e.samplePreviewScene(hour, useOriginal = false, group = previewGroup())
+        val orig = e.samplePreviewScene(hour, useOriginal = true, group = previewGroup())
         _uiState.update { state ->
             state.copy(
                 parameters = params,
