@@ -36,6 +36,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: timecycle-debug-apk
+          retention-days: 3
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Upload unit test reports
@@ -43,6 +44,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
+          retention-days: 7
           path: app/build/reports/tests/
 
   # Validate permanent signing after repository secrets are configured.
@@ -98,6 +100,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: timecycle-signed-release-apk
+          retention-days: 14
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
       - name: Remove temporary keystore
