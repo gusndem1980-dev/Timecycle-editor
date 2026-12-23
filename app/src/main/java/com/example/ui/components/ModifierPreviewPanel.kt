@@ -39,6 +39,14 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
     val environmentBlur = (values["environmental_blur_size"] ?: 0f).coerceIn(0f, 10f) * 2.4f
     val motionBlur = (values["postfx_motionblurlength"] ?: 0f).coerceIn(0f, 10f) / 10f
+    val lighting = com.example.core.ModifierLightingPreview
+    val lightIntensity = lighting.intensity(values, scene == "Night")
+    fun lit(color: Color): Color = Color(
+        (color.red * lightIntensity * lighting.channel(values, "r")).coerceIn(0f, 1f),
+        (color.green * lightIntensity * lighting.channel(values, "g")).coerceIn(0f, 1f),
+        (color.blue * lightIntensity * lighting.channel(values, "b")).coerceIn(0f, 1f),
+        color.alpha
+    )
     val nativeBlur = Build.VERSION.SDK_INT >= 31
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Modifier Preview", style = MaterialTheme.typography.titleMedium)
@@ -58,7 +66,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             val h = size.height
             val night = scene == "Night"
             drawRect(Brush.verticalGradient(listOf(if (night) Color(0xFF101B38) else Color(0xFF508CC4), if (night) Color(0xFF46536B) else Color(0xFFD1DCE4))))
-            drawRect(if (night) Color(0xFF20252B) else Color(0xFF64705B), Offset(0f,h*.65f), Size(w,h*.35f))
+            drawRect(lit(if (night) Color(0xFF20252B) else Color(0xFF64705B)), Offset(0f,h*.65f), Size(w,h*.35f))
             drawRect(Brush.verticalGradient(listOf(fogAt(1000f, 300f), fogAt(1000f, 0f))), size = Size(w, h*.65f))
             drawRect(Brush.verticalGradient(listOf(fogAt(350f, 0f), fogAt(10f, 0f)), startY = h*.65f, endY = h), Offset(0f,h*.65f), Size(w,h*.35f))
         }
@@ -74,8 +82,10 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                 val x = w * i / 9f
                 val bh = h * (0.12f + (i % 4) * 0.065f)
                 val color = if (scene == "Rural") Color(0xFF354F38) else Color(0xFF414A55)
-                drawRect(color, Offset(x,h*.65f-bh), Size(w*.085f,bh))
-                if (night) drawRect(Color(0xFFFFD68A), Offset(x+w*.025f,h*.65f-bh*.7f), Size(w*.015f,h*.025f))
+                drawRect(Color.Black.copy(alpha = lighting.shadow(values)*.22f), Offset(x+w*.025f,h*.65f), Size(w*.12f,h*.025f))
+                drawRect(lit(color), Offset(x,h*.65f-bh), Size(w*.085f,bh))
+                drawRect(lit(color).copy(alpha = .7f), Offset(x+w*.065f,h*.65f-bh), Size(w*.02f,bh))
+                if (night) drawRect(Color(0xFFFFD68A).copy(alpha = lighting.artificial(values).coerceIn(0f,1f)), Offset(x+w*.025f,h*.65f-bh*.7f), Size(w*.015f,h*.025f))
                 drawRect(fogAt(distance, 30f), Offset(x,h*.65f-bh), Size(w*.085f,bh))
             }
 
@@ -88,7 +98,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             val y = h * .80f
             val carWidth = w * .13f
             val carHeight = h * .09f
-            val carColor = Color(0xFFD07838)
+            val carColor = lit(Color(0xFFD07838))
             if (moving && motionBlur > 0f) {
                 for (sample in 8 downTo 1) {
                     val shift = w * .18f * motionBlur * sample / 8f
@@ -105,8 +115,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
         }
         }
         Text("Screen blur: ${"%.2f".format(java.util.Locale.US, screenBlur)} dp | Environment: ${"%.2f".format(java.util.Locale.US, environmentBlur)} dp", style = MaterialTheme.typography.bodySmall)
+        Text("Lighting: ${"%.2f".format(java.util.Locale.US, lightIntensity)}", style = MaterialTheme.typography.bodySmall)
         Text("Motion blur: ${values["postfx_motionblurlength"] ?: 0f}", style = MaterialTheme.typography.bodySmall)
         if (!nativeBlur) Text("Blur preview requires Android 12 or newer. XML editing remains available.", style = MaterialTheme.typography.bodySmall)
-        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF / motion", style = MaterialTheme.typography.bodySmall)
+        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF / motion / lighting", style = MaterialTheme.typography.bodySmall)
     }
 }
