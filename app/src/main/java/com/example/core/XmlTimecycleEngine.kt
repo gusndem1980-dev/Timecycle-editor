@@ -587,6 +587,12 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         )
     }
 
+    fun exportValidatedBytes(): ByteArray {
+        val bytes = exportBytes()
+        validateExport(originalBytes, bytes)
+        return bytes
+    }
+
     fun exportBytes(): ByteArray {
         val out = ByteArrayOutputStream()
         val transformer = TransformerFactory.newInstance().newTransformer().apply {
@@ -628,6 +634,24 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         private const val MAX_HISTORY = 100
         private val SUPPORTED_ROOTS = setOf("timecycle_keyframe_data", "timecycle_modifier_data", "root")
         private val WHITESPACE = Regex("\\s+")
+
+        fun validateExport(original: ByteArray, exported: ByteArray) {
+            val before = XmlTimecycleEngine(original)
+            val after = XmlTimecycleEngine(exported)
+            require(before.rootTagName == after.rootTagName) { "Root XML berubah." }
+            require(before.groupNames == after.groupNames) { "Struktur grup XML berubah." }
+            val expected = before.snapshotParameters().associateBy { it.id }
+            val actual = after.snapshotParameters().associateBy { it.id }
+            require(expected.keys == actual.keys) { "Identitas parameter XML berubah." }
+            for ((id, p) in expected) {
+                val q = actual.getValue(id)
+                require(p.tokens.size == q.tokens.size) { "Jumlah slot berubah: ${p.tagName}" }
+                require(q.tokens.all { isValidToken(it) }) { "Nilai tidak valid: ${p.tagName}" }
+                require(q.tokens.zip(p.tokens).all { (a, b) -> a != ParameterItem.PLACEHOLDER || b == ParameterItem.PLACEHOLDER }) {
+                    "Placeholder baru: ${p.tagName}"
+                }
+            }
+        }
 
         fun tokenize(s: String): List<String> = s.trim().split(WHITESPACE).filter { it.isNotEmpty() }
 
