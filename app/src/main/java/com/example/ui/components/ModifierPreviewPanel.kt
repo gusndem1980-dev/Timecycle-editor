@@ -310,8 +310,8 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
                     try { drawContent() } finally { canvas.restore() }
                 }
             }
-        }.then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
-        Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur(environmentBlur.dp) else Modifier)) {
+        }.then(if (nativeBlur && screenBlur > .05f) Modifier.blur(screenBlur.dp) else Modifier)) {
+        Canvas(Modifier.fillMaxSize().then(if (nativeBlur && environmentBlur > .05f) Modifier.blur(environmentBlur.dp) else Modifier)) {
             val w = size.width
             val h = size.height
             val night = scene == "Night"
@@ -323,7 +323,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         for (layer in 0..2) {
             val distance = listOf(120f, 360f, 660f)[layer]
             val radius = com.example.core.ModifierDofPreview.radius(values, distance)
-            Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur((radius + environmentBlur).coerceAtMost(24f).dp) else Modifier)) {
+            Canvas(Modifier.fillMaxSize().then(if (nativeBlur && radius + environmentBlur > .05f) Modifier.blur((radius + environmentBlur).coerceAtMost(24f).dp) else Modifier)) {
                 val w = size.width
                 val h = size.height
                 val night = scene == "Night"
@@ -370,6 +370,12 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
 
 @Composable
 private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String, previewHeight: Dp = 100.dp, quality: String = "High") {
+    if (original) {
+        Image(image, contentDescription = "Original screenshot",
+            modifier = Modifier.fillMaxWidth().height(previewHeight).clipToBounds(),
+            contentScale = ContentScale.Fit)
+        return
+    }
     val delta = remember(parameters, original) {
         parameters.associate { p ->
             val before = p.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
@@ -426,7 +432,7 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
     Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds().then(if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier)) {
         Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
             modifier = Modifier.fillMaxSize().then(if (quality != "Low" && Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
-            contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
+            contentScale = ContentScale.Fit, colorFilter = if (effect == null && (contrast != 1f || saturation != 1f || exposure != 0f)) filter else null)
         if (!original && quality == "High" && Build.VERSION.SDK_INT >= 31) {
             depthBlur.forEachIndexed { index, radius ->
                 if (radius > .05f) {
