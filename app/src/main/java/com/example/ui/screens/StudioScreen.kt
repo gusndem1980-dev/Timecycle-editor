@@ -44,6 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +90,16 @@ fun StudioScreen(
     onLaunchCompare: (CompareMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var pendingPreset by remember { mutableStateOf<TimecycleTemplate?>(null) }
+    pendingPreset?.let { tpl ->
+        AlertDialog(
+            onDismissRequest = { pendingPreset = null },
+            title = { Text(stringResource(R.string.performance_warning_title)) },
+            text = { Text(stringResource(R.string.performance_warning_body)) },
+            confirmButton = { TextButton(onClick = { pendingPreset = null; onSelectTemplate(tpl) }) { Text(stringResource(R.string.performance_continue)) } },
+            dismissButton = { TextButton(onClick = { pendingPreset = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
     val scene = state.previewScene
     val origScene = state.originalPreviewScene
     val slot = state.activeSlotIndex
@@ -204,7 +221,10 @@ fun StudioScreen(
                             border = BorderStroke(if (active) 1.5.dp else 1.dp, border),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelectTemplate(tpl) }
+                                .clickable {
+                                    if (tpl.title.contains("colourful", true) || tpl.title.contains("colorful", true)) pendingPreset = tpl
+                                    else onSelectTemplate(tpl)
+                                }
                                 .testTag("template_${tpl.id}"),
                         ) {
                             Row(
@@ -370,8 +390,19 @@ fun StudioScreen(
                             )
                         }
 
+                        Text(
+                            text = stringResource(R.string.performance_warning_body),
+                            color = SunsetAmber,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         fun findParam(aliases: List<String>) = aliases.firstNotNullOfOrNull { kw ->
-                            state.parameters.firstOrNull { it.tagName.equals(kw, ignoreCase = true) }
+                            state.parameters.firstOrNull {
+                                val group = if (state.selectedGroup == TimecycleUiState.ALL_GROUPS)
+                                    state.groupNames.firstOrNull { g -> g.endsWith("region: URBAN", true) }
+                                        ?: state.groupNames.firstOrNull { g -> g != TimecycleUiState.ALL_GROUPS }
+                                else state.selectedGroup
+                                (group == null || it.group == group) && it.tagName.equals(kw, ignoreCase = true)
+                            }
                         }
 
                         fun sliderMeta(aliases: List<String>, fallbackRange: ClosedFloatingPointRange<Float>): Triple<String, Float, Float>? {
@@ -408,7 +439,13 @@ fun StudioScreen(
                                 onChange = { onUpdateScalar(sat.first, it) },
                             )
                         }
-                        val lightDir = sliderMeta(listOf("light_dir_mult", "postfx_correct_contrast"), 0.0f..30.0f)
+                        val contrast = sliderMeta(listOf("postfx_correct_contrast", "postfx_contrast"), 0.5f..1.6f)
+                        if (contrast != null) {
+                            QuickSliderRow(icon = Icons.Filled.Tune, label = "Contrast", value = contrast.second,
+                                initialValue = contrast.third, range = 0.5f..1.6f, display = "%.2f".format(contrast.second),
+                                accent = SunsetAmber, onChange = { onUpdateScalar(contrast.first, it) })
+                        }
+                        val lightDir = sliderMeta(listOf("light_dir_mult"), 0.0f..30.0f)
                         if (lightDir != null) {
                             val maxR = if (lightDir.first == "light_dir_mult") maxOf(25f, lightDir.third * 2f) else 1.6f
                             val minR = if (lightDir.first == "light_dir_mult") 0f else 0.5f
