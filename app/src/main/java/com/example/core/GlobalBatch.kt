@@ -203,6 +203,7 @@ object GlobalBatch {
         profile: PresetGradingEngine.GradeProfile,
         includeWeather: Boolean,
         includeModifiers: Boolean,
+        region: String? = null,
     ): Result {
         var changedFiles = 0
         var changedValues = 0
@@ -218,8 +219,16 @@ object GlobalBatch {
                 return@mapValues bytes
             }
             val engine = XmlTimecycleEngine(baseBytes)
-            val edits = PresetGradingEngine.computeEditsForEngine(engine, profile)
-            if (edits.isEmpty()) return@mapValues baseBytes
+            if (!baseBytes.contentEquals(bytes)) {
+                val current = XmlTimecycleEngine(bytes).snapshotParameters().associateBy { it.id }
+                val restore = engine.snapshotParameters().mapNotNull { p ->
+                    val c = current[p.id]
+                    if (c != null && c.currentRaw != p.currentRaw) ParamEdit(p.id, p.currentRaw, c.currentRaw) else null
+                }
+                if (restore.isNotEmpty()) engine.applyEditsAtomic("Restore current", restore)
+            }
+            val edits = PresetGradingEngine.computeEditsForEngine(engine, profile, region)
+            if (edits.isEmpty()) return@mapValues bytes
             engine.applyEditsAtomic("Preset: ${profile.title}", edits)
             changedFiles++
             changedValues += edits.size
