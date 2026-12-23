@@ -862,14 +862,15 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 var draft by remember(parameter.id, parameter.currentRaw) { mutableStateOf(current) }
                 val bounds = com.example.core.ModifierRangeRegistry.bounds(parameter.tagName, original, current, rangeMode)
                 val (lower, upper) = bounds
+                var editError by remember(parameter.id) { mutableStateOf<String?>(null) }
                 val commit: (Float) -> Unit = { value ->
-                    val tokens = parameter.tokens.toMutableList()
-                    tokens[0] = com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, value, original, parameter.initialTokens[0], bounds, rangeMode)
-                    viewModel.applyParameterRaw(parameter.id, tokens.joinToString(" "))
+                    editError = viewModel.applyModifierScalar(parameter.id, value, rangeMode)
+                    if (editError != null) draft = current
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(parameter.tagName, color = MaterialTheme.colorScheme.onSurface)
                     Text(if (draft == current) parameter.tokens[0] else com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, draft, original, parameter.initialTokens[0], bounds, rangeMode), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    editError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Text("Range: $lower .. $upper | Step: ${com.example.core.ModifierRangeRegistry.step(parameter.tagName, bounds)}", style = MaterialTheme.typography.bodySmall)
                     if (current < lower || current > upper) Text("Current value outside selected range", color = MaterialTheme.colorScheme.error)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
