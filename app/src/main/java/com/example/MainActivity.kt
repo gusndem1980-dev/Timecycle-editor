@@ -838,7 +838,11 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         }
         val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
         val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
-        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags)) {
+        val lightingTags = state.parameters.map { it.tagName.lowercase() }.filter { tag ->
+            (tag.startsWith("light_") || tag.startsWith("ambient_")) &&
+                (tag.endsWith("_mult") || tag.endsWith("_intensity") || tag.endsWith("_strength"))
+        }.toSet()
+        for ((heading, tags) in listOf("Fog & Blur Quick Controls" to quickTags, "Depth of Field Controls" to dofTags, "Lighting & Ambient Controls" to lightingTags)) {
         val quickParams = state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
         if (quickParams.isNotEmpty()) {
             item { Text(heading, style = MaterialTheme.typography.titleMedium) }
