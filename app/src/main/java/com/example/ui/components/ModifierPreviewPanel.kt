@@ -2,6 +2,12 @@ package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +77,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     }
     val availablePresets = remember(context) { context.assets.list("modifier_scenes")?.toSet().orEmpty() }
     var scene by remember { mutableStateOf("Urban") }
+    var fullscreen by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(0.5f) }
@@ -83,7 +90,10 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Before / After", style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { expanded = !expanded; if (!expanded) moving = false }) { Text(if (expanded) "Collapse" else "Expand") }
+            Row {
+                TextButton(onClick = { fullscreen = true; moving = false }) { Text("Fullscreen") }
+                TextButton(onClick = { expanded = !expanded; if (!expanded) moving = false }) { Text(if (expanded) "Collapse" else "Expand") }
+            }
         }
         if (expanded) {
             Row {
@@ -143,6 +153,55 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                 Column(Modifier.weight(1f)) {
                     Text("Modified", style = MaterialTheme.typography.labelMedium)
                     if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                }
+            }
+        }
+    }
+    if (fullscreen) {
+        Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                var mode by remember { mutableStateOf("Both") }
+                var zoom by remember { mutableStateOf(1f) }
+                var pan by remember { mutableStateOf(Offset.Zero) }
+                Column(Modifier.fillMaxSize().padding(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { fullscreen = false }) { Text("Close") }
+                        TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset zoom") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Both", "Original", "Modified").forEach { item ->
+                            FilterChip(selected = mode == item, onClick = { mode = item; pan = Offset.Zero }, label = { Text(item) })
+                        }
+                    }
+                    Text("Pinch to zoom • Drag to pan", style = MaterialTheme.typography.labelSmall)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(mode) {
+                        detectTransformGestures { _, movement, scale, _ ->
+                            zoom = (zoom * scale).coerceIn(1f,4f)
+                            val maxX = size.width * (zoom-1f)/2f
+                            val maxY = size.height * (zoom-1f)/2f
+                            pan = Offset((pan.x+movement.x).coerceIn(-maxX,maxX), (pan.y+movement.y).coerceIn(-maxY,maxY))
+                        }
+                    }) {
+                        val previewHeight = (maxHeight - 28.dp).coerceAtLeast(1.dp)
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val sides = if (mode == "Both") listOf(true,false) else listOf(mode == "Original")
+                            sides.forEach { original ->
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (original) "Original" else "Modified")
+                                    Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds()) {
+                                        Box(Modifier.fillMaxSize().graphicsLayer {
+                                            scaleX = zoom; scaleY = zoom
+                                            translationX = pan.x; translationY = pan.y
+                                        }) {
+                                            val image = screenshot
+                                            if (image != null) ScreenshotComparison(image, parameters, original, depthProfile, previewHeight)
+                                            else ModifierScene(parameters, original, scene, false, phase, Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -255,7 +314,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
 }
 
 @Composable
-private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String) {
+private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterItem>, original: Boolean, depthProfile: String, previewHeight: Dp = 100.dp) {
     val delta = remember(parameters, original) {
         parameters.associate { p ->
             val before = p.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
@@ -309,7 +368,7 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
         tone *= matrix
         ColorFilter.colorMatrix(tone)
     }
-    Box(Modifier.fillMaxWidth().height(100.dp).clipToBounds().then(if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier)) {
+    Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds().then(if (effect != null) Modifier.graphicsLayer { renderEffect = effect } else Modifier)) {
         Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
             modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
             contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
