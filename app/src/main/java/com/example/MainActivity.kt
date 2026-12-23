@@ -1,6 +1,10 @@
 package com.example
 
 import android.os.Bundle
+import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -123,6 +127,13 @@ import com.example.ui.theme.TimecycleLabTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: TimecycleViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        val language = newBase.getSharedPreferences("ui_settings", Context.MODE_PRIVATE).getString("language", "") ?: ""
+        val config = Configuration(newBase.resources.configuration)
+        if (language.isNotEmpty()) config.setLocale(Locale.forLanguageTag(language))
+        super.attachBaseContext(if (language.isEmpty()) newBase else newBase.createConfigurationContext(config))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -557,6 +568,7 @@ private fun StudioTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            LanguageSelector()
             IconButton(onClick = onOpenBatch, modifier = Modifier.size(48.dp).testTag("topbar_batch_button")) {
                 Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.cd_batch_edit), tint = PacificCyan)
             }
@@ -726,6 +738,34 @@ private fun RegionSelector(state: TimecycleUiState, onSelect: (String) -> Unit) 
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary,
             modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun LanguageSelector() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) {
+        Text((prefs.getString("language", "") ?: "").uppercase().ifEmpty { "AUTO" })
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Language / Bahasa") },
+            text = {
+                Column {
+                    for ((code, label) in listOf("" to "System Default", "en" to "English", "id" to "Bahasa Indonesia")) {
+                        TextButton(onClick = {
+                            prefs.edit().putString("language", code).apply()
+                            open = false
+                            (context as? android.app.Activity)?.recreate()
+                        }) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } },
         )
     }
 }
