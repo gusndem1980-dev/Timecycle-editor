@@ -49,20 +49,33 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             drawRect(Brush.verticalGradient(listOf(if (night) Color(0xFF101B38) else Color(0xFF508CC4), if (night) Color(0xFF46536B) else Color(0xFFD1DCE4))))
             drawRect(if (night) Color(0xFF20252B) else Color(0xFF64705B), Offset(0f,h*.65f), Size(w,h*.35f))
             drawRect(Brush.verticalGradient(listOf(fogAt(1000f, 300f), fogAt(1000f, 0f))), size = Size(w, h*.65f))
+            drawRect(Brush.verticalGradient(listOf(fogAt(350f, 0f), fogAt(10f, 0f)), startY = h*.65f, endY = h), Offset(0f,h*.65f), Size(w,h*.35f))
+        }
+        for (layer in 0..2) {
+            val distance = listOf(120f, 360f, 660f)[layer]
+            val radius = com.example.core.ModifierDofPreview.radius(values, distance)
+            Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur((radius + environmentBlur).coerceAtMost(24f).dp) else Modifier)) {
+                val w = size.width
+                val h = size.height
+                val night = scene == "Night"
             for (i in 0..8) {
+                if (i % 3 != layer) continue
                 val x = w * i / 9f
                 val bh = h * (0.12f + (i % 4) * 0.065f)
                 val color = if (scene == "Rural") Color(0xFF354F38) else Color(0xFF414A55)
                 drawRect(color, Offset(x,h*.65f-bh), Size(w*.085f,bh))
                 if (night) drawRect(Color(0xFFFFD68A), Offset(x+w*.025f,h*.65f-bh*.7f), Size(w*.015f,h*.025f))
-                drawRect(fogAt(120f + (i % 4)*180f, 30f), Offset(x,h*.65f-bh), Size(w*.085f,bh))
+                drawRect(fogAt(distance, 30f), Offset(x,h*.65f-bh), Size(w*.085f,bh))
             }
-            drawRect(Brush.verticalGradient(listOf(fogAt(350f, 0f), fogAt(10f, 0f)), startY = h*.65f, endY = h), Offset(0f,h*.65f), Size(w,h*.35f))
-            if (exposure != 0f) drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
+
+            }
+        }
+        if (exposure != 0f) Canvas(Modifier.fillMaxSize()) {
+            drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
         }
         }
         Text("Screen blur: ${"%.2f".format(java.util.Locale.US, screenBlur)} dp | Environment: ${"%.2f".format(java.util.Locale.US, environmentBlur)} dp", style = MaterialTheme.typography.bodySmall)
         if (!nativeBlur) Text("Blur preview requires Android 12 or newer. XML editing remains available.", style = MaterialTheme.typography.bodySmall)
-        Text("Approximate scene simulation • Fog / haze / exposure / blur", style = MaterialTheme.typography.bodySmall)
+        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF", style = MaterialTheme.typography.bodySmall)
     }
 }
