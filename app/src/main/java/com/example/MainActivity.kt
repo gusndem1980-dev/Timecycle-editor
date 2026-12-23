@@ -836,6 +836,38 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             Text("Modifier Studio", style = MaterialTheme.typography.titleLarge)
             Text(state.selectedGroup.substringAfterLast("modifier: "), color = TextSecondary)
         }
+        val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
+        val quickParams = state.parameters.filter { it.tagName.lowercase() in quickTags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
+        if (quickParams.isNotEmpty()) {
+            item { Text("Fog & Blur Quick Controls", style = MaterialTheme.typography.titleMedium) }
+            items(quickParams, key = { "quick:" + it.id }) { parameter ->
+                val current = parameter.tokens.first().toFloat()
+                val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
+                var draft by remember(parameter.id, parameter.currentRaw) { mutableStateOf(current) }
+                val span = maxOf(kotlin.math.abs(original), kotlin.math.abs(current), 0.1f)
+                val lower = minOf(0f, original, current)
+                val upper = maxOf(original, current, 0f) + span
+                val commit: (Float) -> Unit = { value ->
+                    val tokens = parameter.tokens.toMutableList()
+                    tokens[0] = com.example.core.ColorMath.formatLikeToken(value.toDouble(), parameter.initialTokens[0])
+                    viewModel.applyParameterRaw(parameter.id, tokens.joinToString(" "))
+                }
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(parameter.tagName)
+                    Text(draft.toString(), color = TextSecondary)
+                    androidx.compose.material3.Slider(
+                        value = draft.coerceIn(lower, upper),
+                        onValueChange = { draft = it },
+                        onValueChangeFinished = { commit(draft) },
+                        valueRange = lower..upper,
+                    )
+                    Row {
+                        TextButton(onClick = { viewModel.openParameterEditor(parameter) }) { Text("Edit value") }
+                        TextButton(onClick = { draft = original; commit(original) }) { Text("Reset") }
+                    }
+                }
+            }
+        }
         if (state.colorGroups.isNotEmpty()) {
             item { Text("RGB Colors", style = MaterialTheme.typography.titleMedium) }
             items(state.colorGroups, key = { "color:" + it.id }) { color ->
