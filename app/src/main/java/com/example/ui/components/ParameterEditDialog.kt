@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.localizedLabel
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +124,7 @@ fun ParameterEditSheet(
                     border = BorderStroke(1.dp, PacificCyan.copy(alpha = 0.4f)),
                 ) {
                     Text(
-                        text = "Placeholder template P.PPPP terjaga otomatis.",
+                        text = stringResource(R.string.batch_ui_14),
                         style = MaterialTheme.typography.bodySmall,
                         color = PacificCyan,
                         modifier = Modifier.padding(10.dp),
@@ -144,8 +147,8 @@ fun ParameterEditSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Garis putus: Asli", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Text("Garis solid: Edit", style = MaterialTheme.typography.labelSmall, color = SunsetAmber)
+                        Text(stringResource(R.string.batch_ui_15), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text(stringResource(R.string.batch_ui_16), style = MaterialTheme.typography.labelSmall, color = SunsetAmber)
                     }
                 }
             }
@@ -178,7 +181,7 @@ fun ParameterEditSheet(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Vektor Mentah", color = if (rawMode) SunsetAmber else TextSecondary)
+                    Text(stringResource(R.string.batch_ui_17), color = if (rawMode) SunsetAmber else TextSecondary)
                 }
             }
 
@@ -263,7 +266,7 @@ fun ParameterEditSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
                     modifier = Modifier.weight(1.5f).testTag("param_apply_button"),
                 ) {
-                    Text("Simpan Perubahan")
+                    Text(stringResource(R.string.batch_ui_18))
                 }
             }
         }
