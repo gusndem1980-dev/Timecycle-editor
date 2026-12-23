@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import android.os.Build
+import kotlinx.coroutines.delay
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,14 @@ import com.example.core.ParameterItem
 fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     var scene by remember { mutableStateOf("Urban") }
     var original by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf(0.5f) }
+    LaunchedEffect(moving) {
+        if (moving) while (true) {
+            delay(33L)
+            phase = (phase + 0.012f) % 1f
+        }
+    }
     val values = remember(parameters, original) {
         parameters.associate { p ->
             p.tagName.lowercase() to ((if (original) p.initialTokens else p.tokens).firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f)
@@ -29,6 +38,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val exposure = (values["postfx_exposure"] ?: 0f).coerceIn(-1f, 1f)
     val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
     val environmentBlur = (values["environmental_blur_size"] ?: 0f).coerceIn(0f, 10f) * 2.4f
+    val motionBlur = (values["postfx_motionblurlength"] ?: 0f).coerceIn(0f, 10f) / 10f
     val nativeBlur = Build.VERSION.SDK_INT >= 31
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Modifier Preview", style = MaterialTheme.typography.titleMedium)
@@ -41,6 +51,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             FilterChip(selected = original, onClick = { original = true }, label = { Text("Before") })
             FilterChip(selected = !original, onClick = { original = false }, label = { Text("After") })
         }
+        FilterChip(selected = moving, onClick = { moving = !moving }, label = { Text(if (moving) "Pause motion" else "Test motion") })
         Box(Modifier.fillMaxWidth().height(180.dp).clipToBounds().then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
         Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur(environmentBlur.dp) else Modifier)) {
             val w = size.width
@@ -70,12 +81,32 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
 
             }
         }
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val x = phase * w
+            val y = h * .80f
+            val carWidth = w * .13f
+            val carHeight = h * .09f
+            val carColor = Color(0xFFD07838)
+            if (moving && motionBlur > 0f) {
+                for (sample in 8 downTo 1) {
+                    val shift = w * .18f * motionBlur * sample / 8f
+                    drawRect(carColor.copy(alpha = .12f * (1f - sample / 9f)), Offset(x-shift,y), Size(carWidth,carHeight))
+                }
+            }
+            drawRect(carColor, Offset(x,y), Size(carWidth,carHeight))
+            drawRect(Color(0xFF35465B), Offset(x+carWidth*.25f,y-carHeight*.4f), Size(carWidth*.5f,carHeight*.4f))
+            drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.22f,y+carHeight))
+            drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.78f,y+carHeight))
+        }
         if (exposure != 0f) Canvas(Modifier.fillMaxSize()) {
             drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
         }
         }
         Text("Screen blur: ${"%.2f".format(java.util.Locale.US, screenBlur)} dp | Environment: ${"%.2f".format(java.util.Locale.US, environmentBlur)} dp", style = MaterialTheme.typography.bodySmall)
+        Text("Motion blur: ${values["postfx_motionblurlength"] ?: 0f}", style = MaterialTheme.typography.bodySmall)
         if (!nativeBlur) Text("Blur preview requires Android 12 or newer. XML editing remains available.", style = MaterialTheme.typography.bodySmall)
-        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF", style = MaterialTheme.typography.bodySmall)
+        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF / motion", style = MaterialTheme.typography.bodySmall)
     }
 }
