@@ -150,7 +150,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                         if (availablePresets.isEmpty()) Text("Preset assets not installed", modifier = Modifier.padding(12.dp))
                     }
                 }
-                if (screenshot != null) TextButton(onClick = { screenshot = null }) { Text("Reset scene") }
+                if (screenshot != null) TextButton(enabled = !loading, onClick = { screenshot = null; imageError = false }) { Text("Reset scene") }
             }
             Box {
                 TextButton(onClick = { qualityMenu = true }) { Text("Quality: $quality" + if (quality == "Auto") " ($effectiveQuality)" else "") }
@@ -182,7 +182,8 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                 }
                 TextButton(onClick = { moving = !moving }) { Text(if (moving) "Pause" else "Motion") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Keep only one comparison renderer composed while fullscreen is open.
+            if (!fullscreen) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Original", style = MaterialTheme.typography.labelMedium)
                     if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp), effectiveQuality)
