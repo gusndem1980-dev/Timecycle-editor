@@ -325,6 +325,10 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectGroup(group: String) {
         if (group !in _uiState.value.groupNames) return
+        if (engine?.isModifierFile == true && group == TimecycleUiState.ALL_GROUPS) {
+            _uiState.update { it.copy(errorMessage = "Pilih satu modifier untuk menjaga performa editor.") }
+            return
+        }
         _uiState.update { it.copy(selectedGroup = group, selectedParamIds = emptySet(), editingColorGroup = null, editingParameter = null) }
         syncStateFromEngine()
     }
@@ -753,8 +757,9 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         filename = TargetFileCatalog.baseName(path),
                         isTemplate = false,
                         rootTagName = loaded.rootTagName,
-                        groupNames = listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
+                        groupNames = if (loaded.isModifierFile) loaded.groupNames else listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
                         selectedGroup = loaded.groupNames.firstOrNull { it.endsWith("region: URBAN", ignoreCase = true) }
+                            ?: (if (loaded.isModifierFile) loaded.groupNames.firstOrNull() else null)
                             ?: TimecycleUiState.ALL_GROUPS,
                         selectedCategory = ParameterCategory.ALL,
                         selectedParamIds = emptySet(),
@@ -923,8 +928,9 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         activeTemplateId = templateId,
                         activeSourceNote = sourceNote,
                         rootTagName = loaded.rootTagName,
-                        groupNames = listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
+                        groupNames = if (loaded.isModifierFile) loaded.groupNames else listOf(TimecycleUiState.ALL_GROUPS) + loaded.groupNames,
                         selectedGroup = loaded.groupNames.firstOrNull { it.endsWith("region: URBAN", ignoreCase = true) }
+                            ?: (if (loaded.isModifierFile) loaded.groupNames.firstOrNull() else null)
                             ?: TimecycleUiState.ALL_GROUPS,
                         selectedCategory = ParameterCategory.ALL,
                         selectedParamIds = emptySet(),
@@ -1042,7 +1048,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         if (closeAfter) {
             _uiState.update { it.copy(editingColorGroup = null) }
         } else {
-            val refreshed = e.snapshotColorGroups().find { it.id == colorGroup.id }
+            val refreshed = e.snapshotColorGroups(colorGroup.group).find { it.id == colorGroup.id }
             _uiState.update { it.copy(editingColorGroup = refreshed) }
         }
     }
@@ -1532,8 +1538,10 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     private fun syncStateFromEngine(status: String? = null) {
         val e = engine ?: return
         val hour = _uiState.value.previewHour
-        val params = e.snapshotParameters()
-        val colors = e.snapshotColorGroups()
+        val selected = _uiState.value.selectedGroup
+        val scope = selected.takeIf { e.isModifierFile && it != TimecycleUiState.ALL_GROUPS }
+        val params = e.snapshotParameters(scope)
+        val colors = e.snapshotColorGroups(scope)
         val diffs = e.diffEntries()
         val live = e.samplePreviewScene(hour, useOriginal = false, group = previewGroup())
         val orig = e.samplePreviewScene(hour, useOriginal = true, group = previewGroup())
