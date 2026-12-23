@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.ui.localizedLabel
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -178,7 +181,7 @@ fun BatchEditSheet(
                     }
                     Column {
                         Text("Batch Editing & Macro", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                        Text("Pilih target, operasi, dan slot waktu", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(stringResource(R.string.batch_ui_0), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.testTag("batch_sheet_close")) {
@@ -187,7 +190,7 @@ fun BatchEditSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Target File", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(stringResource(R.string.batch_ui_1), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Text(if (workspaceMode) "${workspaceFileNames.size} file XML terpilih di Workspace" else "File aktif",
                     style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                 if (workspaceMode) {
@@ -230,7 +233,7 @@ fun BatchEditSheet(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Filled.AutoFixHigh, contentDescription = null, tint = PacificCyan, modifier = Modifier.size(16.dp))
-                        Text("Macro Cepat 1-Ketuk", style = MaterialTheme.typography.labelLarge, color = PacificCyan)
+                        Text(stringResource(R.string.batch_ui_2), style = MaterialTheme.typography.labelLarge, color = PacificCyan)
                     }
                     val macros = listOf(
                         "brighter_day" to "+15% Terang Siang",
@@ -264,7 +267,7 @@ fun BatchEditSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Target Parameter", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(stringResource(R.string.batch_ui_3), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BatchTargetScope.entries.forEach { item ->
                         val countLabel = when (item) {
@@ -289,20 +292,20 @@ fun BatchEditSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Kategori Parameter (opsional)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(stringResource(R.string.batch_ui_4), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = categories.isEmpty(), onClick = { categories = emptySet() }, label = { Text("Semua kategori") })
+                    FilterChip(selected = categories.isEmpty(), onClick = { categories = emptySet() }, label = { Text(stringResource(R.string.batch_ui_5)) })
                     ParameterCategory.entries.filter { it != ParameterCategory.ALL }.forEach { category ->
                         FilterChip(selected = category in categories,
                             onClick = { categories = if (category in categories) categories - category else categories + category },
-                            label = { Text(category.label) })
+                            label = { Text(category.localizedLabel()) })
                     }
                 }
-                Text("Kategori membatasi target parameter kustom; macro tetap memakai aturan bawaan.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Text(stringResource(R.string.batch_ui_6), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Operasi Massal Kustom", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(stringResource(R.string.batch_ui_7), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BatchOpType.entries.forEach { op ->
                         FilterChip(
@@ -386,7 +389,7 @@ fun BatchEditSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text("Warna Pengali (Tint)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Text(stringResource(R.string.batch_ui_8), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                 Box(
                                     modifier = Modifier
                                         .size(28.dp)
@@ -452,17 +455,17 @@ fun BatchEditSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Ringkasan sebelum diterapkan", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                Text(stringResource(R.string.batch_ui_9), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 Text("${if (workspaceMode) workspaceFileNames.size else 1} file • $targetCount parameter referensi • ${selectedSlots.size} slot",
                     style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 Text("Operasi: ${opType.label}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                if (scope == BatchTargetScope.ALL) Text("Perhatian: semua jenis parameter dapat berubah, bukan hanya pencahayaan.",
+                if (scope == BatchTargetScope.ALL) Text(stringResource(R.string.batch_ui_10),
                     style = MaterialTheme.typography.bodySmall, color = CoralAlert)
-                if (workspaceMode) Text("Jumlah parameter aktual dapat berbeda antarfile.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                if (workspaceMode) Text(stringResource(R.string.batch_ui_11), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Batal") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.batch_ui_12)) }
                 Button(
                     onClick = {
                         val needsNumber = opType in setOf(BatchOpType.MULTIPLY, BatchOpType.OFFSET, BatchOpType.SET)
@@ -488,8 +491,8 @@ fun BatchEditSheet(
             title = { Text(label) },
             text = { Text("Terapkan macro ke ${if (workspaceMode) workspaceFileNames.size else 1} file? " +
                 if (id == "reset_all") "Parameter akan dikembalikan ke nilai asli." else "Macro menggunakan parameter dan slot waktu bawaannya.") },
-            confirmButton = { Button(onClick = { pendingMacro = null; onExecuteMacro(id) }) { Text("Terapkan") } },
-            dismissButton = { OutlinedButton(onClick = { pendingMacro = null }) { Text("Batal") } },
+            confirmButton = { Button(onClick = { pendingMacro = null; onExecuteMacro(id) }) { Text(stringResource(R.string.batch_ui_13)) } },
+            dismissButton = { OutlinedButton(onClick = { pendingMacro = null }) { Text(stringResource(R.string.batch_ui_12)) } },
         )
     }
 }
