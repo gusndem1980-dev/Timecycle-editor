@@ -276,6 +276,20 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         }.toList()
     }
 
+    fun editModifierScalar(paramId: String, value: Float, rangeMode: String): Boolean {
+        require(isModifierFile) { "Modifier file required." }
+        require(rangeMode in setOf("Safe", "Advanced", "Expert"))
+        require(value.isFinite())
+        val mp = paramById[paramId] ?: error("Parameter not found.")
+        val originalToken = mp.initialTokens.first()
+        val original = originalToken.toFloatOrNull() ?: error("Invalid original scalar.")
+        val current = mp.currentTokens.first().toFloatOrNull() ?: error("Invalid current scalar.")
+        val bounds = ModifierRangeRegistry.bounds(mp.tagName, original, current, rangeMode)
+        val tokens = mp.currentTokens.toMutableList()
+        tokens[0] = ModifierRangeRegistry.quantizedToken(mp.tagName, value, original, originalToken, bounds, rangeMode)
+        return editParameterRaw(paramId, tokens.joinToString(" "), "Modifier ${mp.tagName}")
+    }
+
     fun editParameterRaw(paramId: String, newRawValue: String, label: String = "Edit Parameter"): Boolean {
         val mp = paramById[paramId] ?: error("Parameter tidak ditemukan")
         val validated = validateValue(mp, newRawValue)
