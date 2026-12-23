@@ -197,10 +197,12 @@ object PresetGradingEngine {
     fun computeEditsForEngine(
         engine: XmlTimecycleEngine,
         profile: GradeProfile,
+        region: String? = null,
     ): List<ParamEdit> {
         val isModifier = engine.rootTagName == "timecycle_modifier_data"
         val edits = mutableListOf<ParamEdit>()
         for (param in engine.snapshotParameters()) {
+            if (region != null && !param.group.substringAfterLast(" / ").equals(region, ignoreCase = true)) continue
             val tag = param.tagName.lowercase()
             val slotLimit = if (isModifier) 1 else param.initialTokens.size
             val newTokens = param.initialTokens.toMutableList()
