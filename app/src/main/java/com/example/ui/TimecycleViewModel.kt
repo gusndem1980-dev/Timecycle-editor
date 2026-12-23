@@ -425,12 +425,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
      * Non-destructively grade the currently imported XML file in-place using real GTA V tags.
      * Preserves comments, attributes, regions, modifiers, untouched tags, and formatting.
      */
+    private fun presetRegion(): String? = _uiState.value.selectedGroup.substringAfterLast(" / ").takeIf { it.startsWith("region: ", ignoreCase = true) }
+
     fun applyPresetGrade(profileId: String) {
         val e = engine ?: return
         val profile = PresetGradingEngine.byId(profileId) ?: return
         viewModelScope.launch {
             val count = withContext(Dispatchers.Default) {
-                val edits = PresetGradingEngine.computeEditsForEngine(e, profile)
+                val edits = PresetGradingEngine.computeEditsForEngine(e, profile, presetRegion())
                 if (edits.isNotEmpty()) {
                     e.applyEditsAtomic("Grade: ${profile.title}", edits)
                 }
@@ -478,6 +480,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     profile = profile,
                     includeWeather = true,
                     includeModifiers = true,
+                    region = presetRegion(),
                 )
             }
             workspaceCurrentBytes.clear()
@@ -502,8 +505,12 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     val freshEngine = withContext(Dispatchers.Default) {
                         runCatching {
                             val eng = XmlTimecycleEngine(orig)
-                            val edits = PresetGradingEngine.computeEditsForEngine(eng, profile)
-                            if (edits.isNotEmpty()) eng.applyEditsAtomic("Preset: ${profile.title}", edits)
+                            val saved = XmlTimecycleEngine(cur).snapshotParameters().associateBy { it.id }
+                            val edits = eng.snapshotParameters().mapNotNull { p ->
+                                val c = saved[p.id]
+                                if (c != null && c.currentRaw != p.currentRaw) ParamEdit(p.id, p.currentRaw, c.currentRaw) else null
+                            }
+                            if (edits.isNotEmpty()) eng.applyEditsAtomic("Restore workspace", edits)
                             eng
                         }.getOrNull()
                     }
