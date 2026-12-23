@@ -198,7 +198,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
     // Modifier pairs are raw values, not weather keyframes.
     // Keep the second value intact during automatic RGB operations.
     private fun automaticEditIndices(indices: Set<Int>): Set<Int> =
-        if (isModifierFile) setOf(0) else indices
+        if (isModifierFile) indices.intersect(setOf(0)) else indices
 
     fun groupParameterCount(group: String): Int = paramsByGroup[group]?.size ?: 0
 
@@ -346,7 +346,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             val next = mp.currentTokens.toMutableList()
             val lowTag = mp.tagName.lowercase()
             var changed = false
-            for (slot in slotIndices) {
+            for (slot in automaticEditIndices(slotIndices)) {
                 if (slot !in next.indices) continue
                 val currentTok = next[slot]
                 if (currentTok == ParameterItem.PLACEHOLDER) continue
