@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -82,6 +83,11 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         tone *= matrix
         ColorFilter.colorMatrix(tone)
     }
+    val shaderEffect = remember(contrast, saturation, exposure, bloom) {
+        if (Build.VERSION.SDK_INT >= 33 && (contrast != 1f || saturation != 1f || exposure != 0f || bloom > 0f)) {
+            runCatching { ModifierPostFxShader.effect(contrast, saturation, exposure, bloom) }.getOrNull()
+        } else null
+    }
     val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
     val environmentBlur = (values["environmental_blur_size"] ?: 0f).coerceIn(0f, 10f) * 2.4f
     val motionBlur = (values["postfx_motionblurlength"] ?: 0f).coerceIn(0f, 10f) / 10f
@@ -94,8 +100,8 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
         color.alpha
     )
     val nativeBlur = Build.VERSION.SDK_INT >= 31
-        Box(modifier.clipToBounds().drawWithContent {
-            if (contrast == 1f && saturation == 1f && exposure == 0f) drawContent() else {
+        Box(modifier.clipToBounds().then(if (shaderEffect != null) Modifier.graphicsLayer { renderEffect = shaderEffect } else Modifier).drawWithContent {
+            if (shaderEffect != null || (contrast == 1f && saturation == 1f && exposure == 0f)) drawContent() else {
                 val paint = Paint().apply { colorFilter = filter }
                 drawIntoCanvas { canvas ->
                     canvas.saveLayer(Rect(Offset.Zero, size), paint)
@@ -152,7 +158,7 @@ private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, sc
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.22f,y+carHeight))
             drawCircle(Color(0xFF202020), carHeight*.28f, Offset(x+carWidth*.78f,y+carHeight))
         }
-        if (bloom > 0f) Canvas(Modifier.fillMaxSize()) {
+        if (bloom > 0f && shaderEffect == null) Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width * .72f, size.height * .20f)
             val radius = size.minDimension * .45f
             drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE6AD).copy(alpha = bloom * .12f), Color.Transparent), center, radius), radius, center)
