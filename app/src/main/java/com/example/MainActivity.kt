@@ -864,14 +864,13 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 val (lower, upper) = bounds
                 val commit: (Float) -> Unit = { value ->
                     val tokens = parameter.tokens.toMutableList()
-                    val boundedValue = com.example.core.ModifierRangeRegistry.boundedValue(value, original, bounds, rangeMode)
-                    tokens[0] = com.example.core.ColorMath.formatLikeToken(boundedValue.toDouble(), parameter.initialTokens[0])
+                    tokens[0] = com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, value, original, parameter.initialTokens[0], bounds, rangeMode)
                     viewModel.applyParameterRaw(parameter.id, tokens.joinToString(" "))
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(parameter.tagName, color = MaterialTheme.colorScheme.onSurface)
-                    Text(com.example.core.ColorMath.formatLikeToken(draft.toDouble(), parameter.initialTokens[0]), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Range: $lower .. $upper", style = MaterialTheme.typography.bodySmall)
+                    Text(if (draft == current) parameter.tokens[0] else com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, draft, original, parameter.initialTokens[0], bounds, rangeMode), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Range: $lower .. $upper | Step: ${com.example.core.ModifierRangeRegistry.step(parameter.tagName, bounds)}", style = MaterialTheme.typography.bodySmall)
                     if (current < lower || current > upper) Text("Current value outside selected range", color = MaterialTheme.colorScheme.error)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
