@@ -13,4 +13,7 @@
     <string name="compare_mode_side">Samping</string>
     <string name="compare_before">ASLI</string>
     <string name="compare_after">EDIT</string>
+    <string name="performance_warning_title">Peringatan performa</string>
+    <string name="performance_warning_body">Kontras dan saturasi tinggi, terutama preset Colourful, dapat menyebabkan FPS tidak stabil. Gunakan nilai secukupnya.</string>
+    <string name="performance_continue">Lanjutkan</string>
 </resources>
