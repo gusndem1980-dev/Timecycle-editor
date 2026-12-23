@@ -843,6 +843,9 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             }
             Text(if (rangeMode == "Expert") "Raw editing: no recommended numeric bounds." else "Relative slider limits only; not verified GTA V safety limits. Raw editing remains available in Expert.", style = MaterialTheme.typography.bodySmall)
         }
+        item(key = "modifier_preview") {
+            com.example.ui.components.ModifierPreviewPanel(state.parameters)
+        }
         val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
         val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
         val lightingTags = state.parameters.map { it.tagName.lowercase() }.filter { tag ->
