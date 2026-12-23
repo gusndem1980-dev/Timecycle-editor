@@ -1066,6 +1066,22 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(editingParameter = null) }
     }
 
+    fun applyModifierScalar(paramId: String, value: Float, rangeMode: String): String? {
+        val e = engine ?: return "Editor belum siap."
+        return try {
+            require(_uiState.value.parameters.any { it.id == paramId && it.group == _uiState.value.selectedGroup })
+            if (e.editModifierScalar(paramId, value, rangeMode)) {
+                syncStateFromEngine()
+                flushActiveEngineToWorkspace()
+                persistSessionAsync()
+                scheduleAutoSave()
+            }
+            null
+        } catch (t: Exception) {
+            t.message ?: "Invalid modifier value."
+        }
+    }
+
     fun applyParameterRaw(paramId: String, newRaw: String): String? {
         val e = engine ?: return "Editor belum siap."
         return try {
