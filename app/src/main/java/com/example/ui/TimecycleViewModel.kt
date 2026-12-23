@@ -809,10 +809,28 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun exportWorkspaceZip() {
         if (workspaceCurrentBytes.isEmpty()) return
         viewModelScope.launch {
+            try {
             flushActiveEngineToWorkspace()
             val (bytes, name) = withContext(Dispatchers.Default) {
                 val out = ByteArrayOutputStream()
-                GlobalBatch.write(workspaceCurrentBytes, out)
+                val files = workspaceCurrentBytes.toMap()
+                for ((path, original) in workspaceOriginalBytes) {
+                    val current = files[path] ?: error("File hilang: $path")
+                    if (path.endsWith(".xml", true) && path in workspaceKinds) {
+                        XmlTimecycleEngine.validateExport(original, current)
+                    }
+                }
+                GlobalBatch.write(files, out)
+                val verified = mutableSetOf<String>()
+                java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        require(verified.add(entry.name)) { "Entri ZIP duplikat: ${entry.name}" }
+                        require(files[entry.name]?.contentEquals(zip.readBytes()) == true) { "Entri ZIP rusak: ${entry.name}" }
+                        zip.closeEntry()
+                    }
+                }
+                require(verified == files.keys) { "Isi ZIP tidak lengkap." }
                 val base = workspaceArchiveNameRef?.removeSuffix(".zip") ?: "timecycle_21_target"
                 out.toByteArray() to "${base}_edited.zip"
             }
@@ -821,6 +839,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     pendingExportBytes = bytes,
                     pendingExportFilename = name,
                 )
+            }
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                _uiState.update { it.copy(pendingExportBytes = null, errorMessage = err.message ?: "Validasi ekspor gagal.") }
             }
         }
     }
@@ -1448,13 +1471,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     fun prepareExport(backupOriginal: Boolean) {
         val e = engine ?: return
         viewModelScope.launch {
+            try {
             val (bytes, suggested) = withContext(Dispatchers.Default) {
                 when {
                     backupOriginal -> {
                         e.originalBytes to "original_${_uiState.value.filename}"
                     }
                     else -> {
-                        e.exportBytes() to "edited_${_uiState.value.filename}"
+                        e.exportValidatedBytes() to "edited_${_uiState.value.filename}"
                     }
                 }
             }
@@ -1463,6 +1487,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     pendingExportBytes = bytes,
                     pendingExportFilename = suggested,
                 )
+            }
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                _uiState.update { it.copy(pendingExportBytes = null, errorMessage = err.message ?: "Validasi ekspor gagal.") }
             }
         }
     }
