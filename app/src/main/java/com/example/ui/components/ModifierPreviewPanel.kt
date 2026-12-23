@@ -250,6 +250,19 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
             p.tagName.lowercase() to if (original) 0f else (after-before).coerceIn(-10f,10f)
         }
     }
+    val fogProfiles = remember(parameters) {
+        fun profile(initial: Boolean): Map<String, Float> = parameters.mapNotNull { p ->
+            (if (initial) p.initialTokens else p.tokens).firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() }?.let { p.tagName.lowercase() to it }
+        }.toMap()
+        profile(true) to profile(false)
+    }
+    val fogColor = Color((fogProfiles.second["fog_col_r"] ?: .72f).coerceIn(0f,1f),
+        (fogProfiles.second["fog_col_g"] ?: .76f).coerceIn(0f,1f),
+        (fogProfiles.second["fog_col_b"] ?: .80f).coerceIn(0f,1f))
+    fun extraFog(distance: Float, height: Float): Float {
+        val model = com.example.core.ModifierFogPreview
+        return (model.opacity(fogProfiles.second,distance,height) - model.opacity(fogProfiles.first,distance,height)).coerceIn(0f, .85f)
+    }
     val contrast = (1f + (delta["postfx_contrast"] ?: 0f) + (delta["postfx_correct_contrast"] ?: 0f)).coerceIn(0f,3f)
     val saturation = (1f + (delta["postfx_saturation"] ?: 0f) - (delta["postfx_desaturation"] ?: 0f)).coerceIn(0f,3f)
     val exposure = (delta["postfx_exposure"] ?: 0f).coerceIn(-2f,2f)
@@ -272,5 +285,20 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
         Image(image, contentDescription = if (original) "Original screenshot" else "Modified screenshot",
             modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
             contentScale = ContentScale.Fit, colorFilter = if (effect == null && !original) filter else null)
+        if (!original) Canvas(Modifier.fillMaxSize()) {
+            val scale = minOf(size.width / image.width, size.height / image.height)
+            val w = image.width * scale
+            val h = image.height * scale
+            val left = (size.width-w)/2f
+            val top = (size.height-h)/2f
+            drawRect(
+                Brush.verticalGradient(
+                    0f to fogColor.copy(alpha = extraFog(800f,250f)),
+                    .45f to fogColor.copy(alpha = extraFog(1000f,30f)),
+                    1f to fogColor.copy(alpha = extraFog(20f,0f)),
+                    startY = top, endY = top+h
+                ), Offset(left,top), Size(w,h)
+            )
+        }
     }
 }
