@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.localizedLabel
 import com.example.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
@@ -110,7 +111,7 @@ fun ColorsScreen(
                 FilterChip(
                     selected = state.selectedCategory == cat,
                     onClick = { onSelectCategory(cat) },
-                    label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(cat.localizedLabel(), style = MaterialTheme.typography.labelSmall) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = SunsetAmber,
                         selectedLabelColor = ObsidianBg,
