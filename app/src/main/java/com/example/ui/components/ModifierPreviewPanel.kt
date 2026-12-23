@@ -19,7 +19,7 @@ import com.example.core.ParameterItem
 @Composable
 fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     var scene by remember { mutableStateOf("Urban") }
-    var original by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(0.5f) }
     LaunchedEffect(moving) {
@@ -28,6 +28,34 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             phase = (phase + 0.012f) % 1f
         }
     }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Before / After", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { expanded = !expanded; if (!expanded) moving = false }) { Text(if (expanded) "Collapse" else "Expand") }
+        }
+        if (expanded) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Urban", "Rural", "Night").forEach { name ->
+                    FilterChip(selected = scene == name, onClick = { scene = name }, label = { Text(name) })
+                }
+                TextButton(onClick = { moving = !moving }) { Text(if (moving) "Pause" else "Motion") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Original", style = MaterialTheme.typography.labelMedium)
+                    ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Modified", style = MaterialTheme.typography.labelMedium)
+                    ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModifierScene(parameters: List<ParameterItem>, original: Boolean, scene: String, moving: Boolean, phase: Float, modifier: Modifier) {
     val values = remember(parameters, original) {
         parameters.associate { p ->
             p.tagName.lowercase() to ((if (original) p.initialTokens else p.tokens).firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f)
@@ -48,19 +76,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
         color.alpha
     )
     val nativeBlur = Build.VERSION.SDK_INT >= 31
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Modifier Preview", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Urban", "Rural", "Night").forEach { name ->
-                FilterChip(selected = scene == name, onClick = { scene = name }, label = { Text(name) })
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = original, onClick = { original = true }, label = { Text("Before") })
-            FilterChip(selected = !original, onClick = { original = false }, label = { Text("After") })
-        }
-        FilterChip(selected = moving, onClick = { moving = !moving }, label = { Text(if (moving) "Pause motion" else "Test motion") })
-        Box(Modifier.fillMaxWidth().height(180.dp).clipToBounds().then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
+        Box(modifier.clipToBounds().then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
         Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur(environmentBlur.dp) else Modifier)) {
             val w = size.width
             val h = size.height
@@ -114,10 +130,4 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
         }
         }
-        Text("Screen blur: ${"%.2f".format(java.util.Locale.US, screenBlur)} dp | Environment: ${"%.2f".format(java.util.Locale.US, environmentBlur)} dp", style = MaterialTheme.typography.bodySmall)
-        Text("Lighting: ${"%.2f".format(java.util.Locale.US, lightIntensity)}", style = MaterialTheme.typography.bodySmall)
-        Text("Motion blur: ${values["postfx_motionblurlength"] ?: 0f}", style = MaterialTheme.typography.bodySmall)
-        if (!nativeBlur) Text("Blur preview requires Android 12 or newer. XML editing remains available.", style = MaterialTheme.typography.bodySmall)
-        Text("Approximate scene simulation • Fog / haze / exposure / blur / DOF / motion / lighting", style = MaterialTheme.typography.bodySmall)
-    }
 }
