@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.localizedLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -132,7 +133,7 @@ fun ParametersScreen(
                     FilterChip(
                         selected = state.selectedCategory == cat,
                         onClick = { onSelectCategory(cat) },
-                        label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(cat.localizedLabel(), style = MaterialTheme.typography.labelSmall) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = PacificCyan,
                             selectedLabelColor = ObsidianBg,
@@ -331,7 +332,7 @@ private fun ParameterRowCard(
                     }
                 }
                 Text(
-                    text = "${param.category.label} • ${param.slotCount} slot",
+                    text = "${param.category.localizedLabel()} • ${param.slotCount} slot",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
