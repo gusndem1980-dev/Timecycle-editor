@@ -853,17 +853,24 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 val current = parameter.tokens.first().toFloat()
                 val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
                 var draft by remember(parameter.id, parameter.currentRaw) { mutableStateOf(current) }
-                val span = maxOf(kotlin.math.abs(original), kotlin.math.abs(current), 0.1f)
-                val lower = minOf(0f, original, current)
-                val upper = maxOf(original, current, 0f) + span
+                val baseSpan = maxOf(kotlin.math.abs(original), 0.1f)
+                var bounds by remember(parameter.id, original) {
+                    mutableStateOf(minOf(0f, original, current) to maxOf(maxOf(original, 0f) + baseSpan, current))
+                }
+                LaunchedEffect(current) {
+                    if (current < bounds.first || current > bounds.second) {
+                        bounds = minOf(bounds.first, current) to maxOf(bounds.second, current)
+                    }
+                }
+                val (lower, upper) = bounds
                 val commit: (Float) -> Unit = { value ->
                     val tokens = parameter.tokens.toMutableList()
                     tokens[0] = com.example.core.ColorMath.formatLikeToken(value.toDouble(), parameter.initialTokens[0])
                     viewModel.applyParameterRaw(parameter.id, tokens.joinToString(" "))
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(parameter.tagName)
-                    Text(draft.toString(), color = TextSecondary)
+                    Text(parameter.tagName, color = MaterialTheme.colorScheme.onSurface)
+                    Text(com.example.core.ColorMath.formatLikeToken(draft.toDouble(), parameter.initialTokens[0]), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
                     } else androidx.compose.material3.Slider(
