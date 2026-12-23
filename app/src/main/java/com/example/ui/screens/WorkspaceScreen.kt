@@ -540,72 +540,25 @@ fun WorkspaceScreen(
             }
         }
 
-        item(key = "github_cicd_card") {
+        item(key = "about_app_card") {
             Surface(
                 color = GunmetalCard,
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, PacificCyan.copy(alpha = 0.4f)),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Filled.Code, contentDescription = null, tint = PacificCyan, modifier = Modifier.size(20.dp))
-                        Column {
-                            Text("GitHub Actions CI/CD", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text(
-                                text = stringResource(R.string.ui_local_28),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                            )
-                        }
-                    }
-
-                    PipelineRow("CI Build & Test", ".github/workflows/android-ci.yml", "JDK 21 • SDK 37")
-                    PipelineRow("Release & Deploy", ".github/workflows/android-release.yml", "Tag v* • APK & AAB")
-                    PipelineRow("Panduan Setup", "docs/GITHUB_CICD_GUIDE.md", "Secrets & Keystore")
+                    val indonesian = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "id"
+                    Text(if (indonesian) "Informasi Aplikasi" else "About App", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Timecycle Lab", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text("Version " + com.example.BuildConfig.VERSION_NAME + " (" + com.example.BuildConfig.VERSION_CODE + ")", color = TextSecondary)
+                    Text("Developer: Gusndem", color = TextPrimary)
+                    Text(com.example.BuildConfig.APPLICATION_ID, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
             }
         }
     }
 }
 
-@Composable
-private fun PipelineRow(title: String, path: String, badge: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(ElevatedControl.copy(alpha = 0.65f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = EmeraldLive, modifier = Modifier.size(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-            Text(
-                text = path,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Surface(
-            color = PacificCyan.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(6.dp),
-        ) {
-            Text(
-                text = badge,
-                style = MaterialTheme.typography.labelSmall,
-                color = PacificCyan,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            )
-        }
-    }
-}
