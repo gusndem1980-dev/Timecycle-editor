@@ -426,11 +426,17 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             mp.element.textContent = edit.afterRaw
         }
         undoStack.push(UndoCommand(label, effective))
-        while (undoStack.size > MAX_HISTORY) {
-            undoStack.removeLast()
-        }
         redoStack.clear()
+        trimUndoHistory()
         return true
+    }
+
+    private fun trimUndoHistory() {
+        var retainedEdits = undoStack.sumOf { it.edits.size.toLong() }
+        while (undoStack.size > 1 &&
+            (undoStack.size > MAX_HISTORY || retainedEdits > MAX_HISTORY_EDITS)) {
+            retainedEdits -= undoStack.removeLast().edits.size.toLong()
+        }
     }
 
     @Synchronized
@@ -673,6 +679,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
     companion object {
         private const val MAX_HISTORY = 100
+        private const val MAX_HISTORY_EDITS = 50_000L
         private const val MAX_CACHED_EXPORT_BYTES = 4 * 1024 * 1024
         private val SUPPORTED_ROOTS = setOf("timecycle_keyframe_data", "timecycle_modifier_data", "root")
         private val WHITESPACE = Regex("\\s+")
