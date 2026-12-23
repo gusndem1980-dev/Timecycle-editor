@@ -94,7 +94,7 @@ fun ParametersScreen(
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("Cari tag XML (sky, fog, bloom...)") },
+                    placeholder = { Text(stringResource(R.string.ui_local_12)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
                     trailingIcon = {
                         if (state.searchQuery.isNotEmpty()) {
@@ -188,7 +188,7 @@ fun ParametersScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Tidak ada parameter yang cocok dengan filter.",
+                        text = stringResource(R.string.ui_local_13),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
