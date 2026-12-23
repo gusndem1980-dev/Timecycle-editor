@@ -637,8 +637,12 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         }
         transformer.transform(DOMSource(document), StreamResult(out))
         val bytes = out.toByteArray()
-        cachedExport = bytes
-        return bytes.copyOf()
+        // Bound retained memory; large exports are returned without an extra cached copy.
+        if (bytes.size <= MAX_CACHED_EXPORT_BYTES) {
+            cachedExport = bytes
+            return bytes.copyOf()
+        }
+        return bytes
     }
 
     private fun validateValue(mp: MutableParam, value: String): String {
@@ -669,6 +673,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
     companion object {
         private const val MAX_HISTORY = 100
+        private const val MAX_CACHED_EXPORT_BYTES = 4 * 1024 * 1024
         private val SUPPORTED_ROOTS = setOf("timecycle_keyframe_data", "timecycle_modifier_data", "root")
         private val WHITESPACE = Regex("\\s+")
 
