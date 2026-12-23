@@ -860,30 +860,11 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 val current = parameter.tokens.first().toFloat()
                 val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
                 var draft by remember(parameter.id, parameter.currentRaw) { mutableStateOf(current) }
-                val tag = parameter.tagName.lowercase()
-                val booleanControl = tag == "dof_enable_hq"
-                val normalizedControl = tag in setOf("fog_alpha", "dof_blur_far", "dof_blur_mid", "dof_hq_shallowdof", "dof_hq_smallblur")
-                val nonNegativeControl = tag in setOf("fog_density", "fog_start", "fog_falloff", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength", "dof_far", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "postfx_intensity_bloom")
-                val baseSpan = maxOf(kotlin.math.abs(original), 0.1f)
-                val factor = if (rangeMode == "Safe") 0.5f else 3f
-                val proposedLower = original - baseSpan * factor
-                val proposedUpper = original + baseSpan * factor
-                val lower = when {
-                    booleanControl -> 0f
-                    rangeMode == "Expert" -> minOf(0f, original, current)
-                    normalizedControl -> proposedLower.coerceIn(0f, 0.999f)
-                    nonNegativeControl -> maxOf(0f, proposedLower)
-                    else -> proposedLower
-                }
-                val upper = when {
-                    booleanControl -> 1f
-                    rangeMode == "Expert" -> maxOf(0f, original, current) + baseSpan
-                    normalizedControl -> proposedUpper.coerceIn(lower + 0.001f, 1f)
-                    else -> maxOf(lower + 0.001f, proposedUpper)
-                }
+                val bounds = com.example.core.ModifierRangeRegistry.bounds(parameter.tagName, original, current, rangeMode)
+                val (lower, upper) = bounds
                 val commit: (Float) -> Unit = { value ->
                     val tokens = parameter.tokens.toMutableList()
-                    val boundedValue = if (rangeMode == "Expert" || value == original) value else value.coerceIn(lower, upper)
+                    val boundedValue = com.example.core.ModifierRangeRegistry.boundedValue(value, original, bounds, rangeMode)
                     tokens[0] = com.example.core.ColorMath.formatLikeToken(boundedValue.toDouble(), parameter.initialTokens[0])
                     viewModel.applyParameterRaw(parameter.id, tokens.joinToString(" "))
                 }
