@@ -63,6 +63,11 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             }
         }
     }
+    var presetMenu by remember { mutableStateOf(false) }
+    val presets = remember {
+        listOf("Outdoor" to "lossantos_day", "Outdoor" to "maze_bank_day", "Outdoor" to "mount_chiliad", "Outdoor" to "paleto_forest", "Outdoor" to "paleto_day", "Outdoor" to "vinewood", "Night" to "lossantos_night", "Night" to "maze_bank_night", "Night" to "paleto_night", "Indoor" to "ammunation", "Indoor" to "house", "Indoor" to "tunnel", "Water" to "beach", "Water" to "underwater", "Vehicle" to "highway")
+    }
+    val availablePresets = remember(context) { context.assets.list("modifier_scenes")?.toSet().orEmpty() }
     var scene by remember { mutableStateOf("Urban") }
     var expanded by remember { mutableStateOf(true) }
     var moving by remember { mutableStateOf(false) }
@@ -81,6 +86,33 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
         if (expanded) {
             Row {
                 TextButton(enabled = !loading, onClick = { picker.launch("image/*") }) { Text(if (loading) "Loading..." else "Import screenshot") }
+                Box {
+                    TextButton(enabled = !loading, onClick = { presetMenu = true }) { Text("Presets") }
+                    DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+                        presets.forEach { (category, name) ->
+                            DropdownMenuItem(
+                                text = { Text("$category / ${name.replace('_', ' ')}") },
+                                enabled = "$name.jpg" in availablePresets,
+                                onClick = {
+                                    presetMenu = false
+                                    loading = true
+                                    moving = false
+                                    scope.launch {
+                                        try {
+                                            val decoded = withContext(Dispatchers.IO) {
+                                                context.assets.open("modifier_scenes/$name.jpg").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                                            }
+                                            if (decoded != null) { screenshot = decoded; imageError = false } else imageError = true
+                                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                        catch (e: Exception) { imageError = true }
+                                        finally { loading = false }
+                                    }
+                                }
+                            )
+                        }
+                        if (availablePresets.isEmpty()) Text("Preset assets not installed", modifier = Modifier.padding(12.dp))
+                    }
+                }
                 if (screenshot != null) TextButton(onClick = { screenshot = null }) { Text("Reset scene") }
             }
             if (imageError) Text("Unable to decode image", color = MaterialTheme.colorScheme.error)
