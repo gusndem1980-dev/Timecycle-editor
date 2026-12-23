@@ -80,6 +80,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -822,18 +823,24 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
     var previewDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
     var renderedDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(state.selectedGroup, state.parameters) {
-        while (true) {
-            renderedDraft = previewDraft
-            kotlinx.coroutines.delay(33L)
+        androidx.compose.runtime.snapshotFlow { previewDraft }.collect { pending ->
+            renderedDraft = pending
+            if (pending != null) kotlinx.coroutines.delay(33L)
         }
+    }
+    val parameterIndices = remember(state.parameters) {
+        state.parameters.mapIndexed { index, parameter -> parameter.id to index }.toMap()
     }
     val previewParameters = remember(state.parameters, renderedDraft) {
         val pending = renderedDraft
-        if (pending == null) state.parameters else state.parameters.map { p ->
-            if (p.id != pending.first || p.tokens.isEmpty()) p
-            else {
+        val index = pending?.let { parameterIndices[it.first] }
+        if (pending == null || index == null) state.parameters else {
+            val p = state.parameters[index]
+            if (p.tokens.isEmpty() || p.tokens[0] == pending.second) state.parameters else {
                 val tokens = p.tokens.toMutableList().apply { this[0] = pending.second }
-                p.copy(currentRaw = tokens.joinToString(" "), tokens = tokens)
+                state.parameters.toMutableList().apply {
+                    this[index] = p.copy(currentRaw = tokens.joinToString(" "), tokens = tokens)
+                }
             }
         }
     }
