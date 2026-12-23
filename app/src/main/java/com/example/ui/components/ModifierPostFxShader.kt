@@ -32,8 +32,9 @@ internal object ModifierPostFxShader {
             return half4(clamp(c, 0.0, src.a), src.a);
         }
     """
-    fun effect(contrast: Float, saturation: Float, exposure: Float, bloom: Float): androidx.compose.ui.graphics.RenderEffect {
-        val shader = RuntimeShader(SOURCE)
+    fun createShader(): RuntimeShader = RuntimeShader(SOURCE)
+
+    fun effect(contrast: Float, saturation: Float, exposure: Float, bloom: Float, shader: RuntimeShader = createShader()): androidx.compose.ui.graphics.RenderEffect {
         shader.setFloatUniform("contrast", contrast)
         shader.setFloatUniform("saturation", saturation)
         shader.setFloatUniform("exposure", exposure)
