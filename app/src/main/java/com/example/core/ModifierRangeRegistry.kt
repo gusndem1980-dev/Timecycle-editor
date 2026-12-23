@@ -32,4 +32,23 @@ object ModifierRangeRegistry {
         require(value.isFinite())
         return if (rangeMode == "Expert" || value == original) value else value.coerceIn(bounds.first, bounds.second)
     }
+    fun step(tagName: String, bounds: Pair<Float, Float>): Double {
+        val tag = tagName.lowercase()
+        val preferred = when {
+            tag == "dof_enable_hq" -> 1.0
+            tag == "dof_far" || "plane_" in tag || tag == "fog_start" || tag == "fog_base_height" -> 1.0
+            else -> 0.001
+        }
+        val width = bounds.second.toDouble() - bounds.first.toDouble()
+        return if (tag == "dof_enable_hq") 1.0 else minOf(preferred, width / 10.0).coerceAtLeast(0.000001)
+    }
+
+    fun quantizedToken(tagName: String, value: Float, original: Float, originalToken: String, bounds: Pair<Float, Float>, rangeMode: String): String {
+        require(value.isFinite())
+        if (value == original) return originalToken
+        val bounded = boundedValue(value, original, bounds, rangeMode).toDouble()
+        val step = step(tagName, bounds)
+        val rounded = (kotlin.math.round(bounded / step) * step).coerceIn(bounds.first.toDouble(), bounds.second.toDouble())
+        return java.math.BigDecimal.valueOf(rounded).setScale(6, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    }
 }
