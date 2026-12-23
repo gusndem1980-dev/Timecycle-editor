@@ -653,7 +653,9 @@ private fun AnimatedTabContent(
         label = "studio_tab_transition",
     ) { tab ->
         when (tab) {
-            StudioTab.STUDIO -> StudioScreen(
+            StudioTab.STUDIO -> if (state.rootTagName == "timecycle_modifier_data") {
+                ModifierStudioPanel(state, viewModel, Modifier.fillMaxSize())
+            } else StudioScreen(
                 state = state,
                 onSelectTemplate = viewModel::loadTemplate,
                 onApplyPresetToWorkspace = viewModel::applyPresetToSelectedWorkspaceFiles,
@@ -811,4 +813,49 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } }
     )
+}
+
+
+@Composable
+private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleViewModel, modifier: Modifier) {
+    val sections = remember(state.parameters) {
+        state.parameters.groupBy { p ->
+            val tag = p.tagName.lowercase()
+            when {
+                "blur" in tag || "dof" in tag -> "Blur & Depth of Field"
+                "fog" in tag || "haze" in tag -> "Fog & Haze"
+                "postfx" in tag || "bloom" in tag || "exposure" in tag -> "Post Processing"
+                "light" in tag || "ambient" in tag -> "Lighting & Ambient"
+                else -> "Advanced Parameters"
+            }
+        }
+    }
+    LazyColumn(modifier = modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            Text("Modifier Studio", style = MaterialTheme.typography.titleLarge)
+            Text(state.selectedGroup.substringAfterLast("modifier: "), color = TextSecondary)
+        }
+        if (state.colorGroups.isNotEmpty()) {
+            item { Text("RGB Colors", style = MaterialTheme.typography.titleMedium) }
+            items(state.colorGroups, key = { "color:" + it.id }) { color ->
+                TextButton(onClick = { viewModel.openColorPicker(color) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(color.displayLabel)
+                }
+            }
+        }
+        sections.forEach { (section, parameters) ->
+            item(key = "section:" + section) {
+                Text(section + " (" + parameters.size + ")", style = MaterialTheme.typography.titleMedium)
+            }
+            items(parameters, key = { "param:" + it.id }) { parameter ->
+                TextButton(onClick = { viewModel.openParameterEditor(parameter) }, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(parameter.tagName)
+                        Text(parameter.currentRaw, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
 }
