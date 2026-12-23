@@ -820,8 +820,15 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
 private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleViewModel, modifier: Modifier) {
     var rangeMode by remember { mutableStateOf("Safe") }
     var previewDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
-    val previewParameters = remember(state.parameters, previewDraft) {
-        val pending = previewDraft
+    var renderedDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(state.selectedGroup, state.parameters) {
+        while (true) {
+            renderedDraft = previewDraft
+            kotlinx.coroutines.delay(33L)
+        }
+    }
+    val previewParameters = remember(state.parameters, renderedDraft) {
+        val pending = renderedDraft
         if (pending == null) state.parameters else state.parameters.map { p ->
             if (p.id != pending.first || p.tokens.isEmpty()) p
             else {
@@ -883,6 +890,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 val commit: (Float) -> Unit = { value ->
                     editError = viewModel.applyModifierScalar(parameter.id, value, rangeMode)
                     previewDraft = null
+                    renderedDraft = null
                     if (editError != null) draft = current
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
