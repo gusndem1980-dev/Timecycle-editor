@@ -91,26 +91,38 @@ enum class ParameterCategory(val label: String) {
     ALL("Semua"),
     SKY("Langit"),
     SUN_MOON("Matahari"),
+    MOON("Bulan"),
     LIGHT("Cahaya"),
     FOG_HAZE("Kabut"),
     CLOUDS("Awan"),
     WATER("Air"),
     POSTFX("PostFX"),
+    VEGETATION("Vegetasi"),
+    SHADOWS("Bayangan"),
     OTHER("Lainnya");
 
     companion object {
         fun classify(tagName: String): ParameterCategory {
             val n = tagName.lowercase()
+            val words = n.split('_').toSet()
             return when {
-                "sun" in n || "moon" in n -> SUN_MOON
-                "fog" in n || "haze" in n || "aerial" in n || "ray" in n -> FOG_HAZE
-                "cloud" in n -> CLOUDS
-                "sky" in n || "zenith" in n || "azimuth" in n || "horizon" in n || "star" in n -> SKY
-                "water" in n || "reflect" in n -> WATER
-                "postfx" in n || "bloom" in n || "exposure" in n || "tonemap" in n ||
-                    "saturat" in n || "contrast" in n || "bright" in n || "vignette" in n ||
+                n.startsWith("postfx") || n.startsWith("tonemap") ||
+                    "exposure" in words || "bloom" in words || "vignette" in words ||
+                    "saturat" in n || "contrast" in words ||
                     "colour_correct" in n || "color_correct" in n -> POSTFX
-                "light" in n || "amb" in n || "dir" in n || "shadow" in n || "emissive" in n -> LIGHT
+                "cloud" in n -> CLOUDS
+                "fog" in n || "haze" in n || "aerial" in n -> FOG_HAZE
+                "water" in words || "ocean" in words || "river" in words -> WATER
+                "vegetation" in words || "grass" in words || "tree" in words ||
+                    "trees" in words || "foliage" in words -> VEGETATION
+                "shadow" in words || "shadows" in words -> SHADOWS
+                "moon" in words -> MOON
+                "sun" in words || "sunlight" in words -> SUN_MOON
+                "sky" in words || "zenith" in words || "azimuth" in words ||
+                    "horizon" in words || "star" in words || "stars" in words -> SKY
+                "light" in words || "lighting" in words || "amb" in words ||
+                    "ambient" in words || "dir" in words || "emissive" in words -> LIGHT
+                "bright" in words || "brightness" in words -> POSTFX
                 else -> OTHER
             }
         }
