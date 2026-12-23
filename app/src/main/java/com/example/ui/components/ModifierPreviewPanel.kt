@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import android.os.Build
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -24,6 +27,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val fogColor = Color((values["fog_col_r"] ?: 0.72f).coerceIn(0f, 1f), (values["fog_col_g"] ?: 0.76f).coerceIn(0f, 1f), (values["fog_col_b"] ?: 0.80f).coerceIn(0f, 1f))
     fun fogAt(distance: Float, height: Float) = fogColor.copy(alpha = com.example.core.ModifierFogPreview.opacity(values, distance, height))
     val exposure = (values["postfx_exposure"] ?: 0f).coerceIn(-1f, 1f)
+    val screenBlur = (values["screen_blur_intensity"] ?: 0f).coerceIn(0f, 1f) * 24f
+    val environmentBlur = (values["environmental_blur_size"] ?: 0f).coerceIn(0f, 10f) * 2.4f
+    val nativeBlur = Build.VERSION.SDK_INT >= 31
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Modifier Preview", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -35,7 +41,8 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             FilterChip(selected = original, onClick = { original = true }, label = { Text("Before") })
             FilterChip(selected = !original, onClick = { original = false }, label = { Text("After") })
         }
-        Canvas(Modifier.fillMaxWidth().height(180.dp)) {
+        Box(Modifier.fillMaxWidth().height(180.dp).clipToBounds().then(if (nativeBlur) Modifier.blur(screenBlur.dp) else Modifier)) {
+        Canvas(Modifier.fillMaxSize().then(if (nativeBlur) Modifier.blur(environmentBlur.dp) else Modifier)) {
             val w = size.width
             val h = size.height
             val night = scene == "Night"
@@ -53,6 +60,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             drawRect(Brush.verticalGradient(listOf(fogAt(350f, 0f), fogAt(10f, 0f)), startY = h*.65f, endY = h), Offset(0f,h*.65f), Size(w,h*.35f))
             if (exposure != 0f) drawRect((if (exposure > 0f) Color.White else Color.Black).copy(alpha = kotlin.math.abs(exposure)*.25f))
         }
-        Text("Approximate scene simulation • Distance fog / haze / exposure", style = MaterialTheme.typography.bodySmall)
+        }
+        Text("Screen blur: ${"%.2f".format(java.util.Locale.US, screenBlur)} dp | Environment: ${"%.2f".format(java.util.Locale.US, environmentBlur)} dp", style = MaterialTheme.typography.bodySmall)
+        if (!nativeBlur) Text("Blur preview requires Android 12 or newer. XML editing remains available.", style = MaterialTheme.typography.bodySmall)
+        Text("Approximate scene simulation • Fog / haze / exposure / blur", style = MaterialTheme.typography.bodySmall)
     }
 }
