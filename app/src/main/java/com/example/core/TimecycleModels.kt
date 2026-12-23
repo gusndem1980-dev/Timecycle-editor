@@ -102,10 +102,10 @@ enum class ParameterCategory(val label: String) {
         fun classify(tagName: String): ParameterCategory {
             val n = tagName.lowercase()
             return when {
-                "sky" in n || "zenith" in n || "azimuth" in n || "horizon" in n || "star" in n -> SKY
                 "sun" in n || "moon" in n -> SUN_MOON
                 "fog" in n || "haze" in n || "aerial" in n || "ray" in n -> FOG_HAZE
                 "cloud" in n -> CLOUDS
+                "sky" in n || "zenith" in n || "azimuth" in n || "horizon" in n || "star" in n -> SKY
                 "water" in n || "reflect" in n -> WATER
                 "postfx" in n || "bloom" in n || "exposure" in n || "tonemap" in n ||
                     "saturat" in n || "contrast" in n || "bright" in n || "vignette" in n ||
