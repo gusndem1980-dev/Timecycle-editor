@@ -67,9 +67,26 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
     val scope = rememberCoroutineScope()
     val prefs = remember(context) { context.getSharedPreferences("modifier_preview", 0) }
     var quality by remember { mutableStateOf(prefs.getString("quality", "Auto") ?: "Auto") }
+    val activityManager = remember(context) {
+        context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+    }
+    var memoryPressure by remember(activityManager) {
+        mutableStateOf(android.app.ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }.lowMemory)
+    }
+    LaunchedEffect(activityManager, quality) {
+        if (quality == "Auto") {
+            val info = android.app.ActivityManager.MemoryInfo()
+            while (true) {
+                activityManager.getMemoryInfo(info)
+                memoryPressure = info.lowMemory
+                delay(5000L)
+            }
+        }
+    }
     val effectiveQuality = if (quality == "Auto") {
-        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        if (am.isLowRamDevice || Build.VERSION.SDK_INT < 31) "Low" else if (am.memoryClass < 256 || Build.VERSION.SDK_INT < 33) "Balanced" else "High"
+        if (memoryPressure || activityManager.isLowRamDevice || Build.VERSION.SDK_INT < 31) "Low"
+        else if (activityManager.memoryClass < 256 || Build.VERSION.SDK_INT < 33) "Balanced"
+        else "High"
     } else quality
     var qualityMenu by remember { mutableStateOf(false) }
     var screenshot by remember { mutableStateOf<ImageBitmap?>(null) }
