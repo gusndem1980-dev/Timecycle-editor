@@ -818,6 +818,7 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
 
 @Composable
 private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleViewModel, modifier: Modifier) {
+    var rangeMode by remember { mutableStateOf("Safe") }
     val sections = remember(state.parameters) {
         state.parameters.groupBy { p ->
             val tag = p.tagName.lowercase()
@@ -835,6 +836,12 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         item {
             Text("Modifier Studio", style = MaterialTheme.typography.titleLarge)
             Text(state.selectedGroup.substringAfterLast("modifier: "), color = TextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Safe", "Advanced", "Expert").forEach { mode ->
+                    androidx.compose.material3.FilterChip(selected = rangeMode == mode, onClick = { rangeMode = mode }, label = { Text(mode) })
+                }
+            }
+            Text(if (rangeMode == "Expert") "Raw editing: no recommended numeric bounds." else "Relative slider limits only; not verified GTA V safety limits. Raw editing remains available in Expert.", style = MaterialTheme.typography.bodySmall)
         }
         val quickTags = setOf("fog_density", "fog_start", "fog_falloff", "fog_alpha", "fog_base_height", "fog_haze_density", "screen_blur_intensity", "environmental_blur_size", "postfx_motionblurlength")
         val dofTags = setOf("dof_blur_far", "dof_blur_mid", "dof_far", "dof_enable_hq", "dof_hq_farplane_in", "dof_hq_farplane_out", "dof_hq_nearplane_in", "dof_hq_nearplane_out", "dof_hq_shallowdof", "dof_hq_smallblur")
@@ -854,15 +861,9 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 val original = parameter.initialTokens.firstOrNull()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: current
                 var draft by remember(parameter.id, parameter.currentRaw) { mutableStateOf(current) }
                 val baseSpan = maxOf(kotlin.math.abs(original), 0.1f)
-                var bounds by remember(parameter.id, original) {
-                    mutableStateOf(minOf(0f, original, current) to maxOf(maxOf(original, 0f) + baseSpan, current))
-                }
-                LaunchedEffect(current) {
-                    if (current < bounds.first || current > bounds.second) {
-                        bounds = minOf(bounds.first, current) to maxOf(bounds.second, current)
-                    }
-                }
-                val (lower, upper) = bounds
+                val factor = if (rangeMode == "Safe") 0.5f else 3f
+                val lower = if (rangeMode == "Expert") minOf(0f, original, current) else original - baseSpan * factor
+                val upper = if (rangeMode == "Expert") maxOf(0f, original, current) + baseSpan else original + baseSpan * factor
                 val commit: (Float) -> Unit = { value ->
                     val tokens = parameter.tokens.toMutableList()
                     tokens[0] = com.example.core.ColorMath.formatLikeToken(value.toDouble(), parameter.initialTokens[0])
@@ -871,6 +872,8 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(parameter.tagName, color = MaterialTheme.colorScheme.onSurface)
                     Text(com.example.core.ColorMath.formatLikeToken(draft.toDouble(), parameter.initialTokens[0]), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Range: $lower .. $upper", style = MaterialTheme.typography.bodySmall)
+                    if (current < lower || current > upper) Text("Current value outside selected range", color = MaterialTheme.colorScheme.error)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
                     } else androidx.compose.material3.Slider(
@@ -880,7 +883,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                         valueRange = lower..upper,
                     )
                     Row {
-                        TextButton(onClick = { viewModel.openParameterEditor(parameter) }) { Text("Edit value") }
+                        TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openParameterEditor(parameter) }) { Text("Edit value") }
                         TextButton(onClick = { draft = original; commit(original) }) { Text("Reset") }
                     }
                 }
@@ -890,7 +893,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         if (state.colorGroups.isNotEmpty()) {
             item { Text("RGB Colors", style = MaterialTheme.typography.titleMedium) }
             items(state.colorGroups, key = { "color:" + it.id }) { color ->
-                TextButton(onClick = { viewModel.openColorPicker(color) }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openColorPicker(color) }, modifier = Modifier.fillMaxWidth()) {
                     Text(color.displayLabel)
                 }
             }
@@ -900,7 +903,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                 Text(section + " (" + parameters.size + ")", style = MaterialTheme.typography.titleMedium)
             }
             items(parameters, key = { "param:" + it.id }) { parameter ->
-                TextButton(onClick = { viewModel.openParameterEditor(parameter) }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openParameterEditor(parameter) }, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(parameter.tagName)
                         Text(parameter.currentRaw, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
