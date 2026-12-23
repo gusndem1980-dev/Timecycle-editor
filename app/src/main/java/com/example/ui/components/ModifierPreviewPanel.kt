@@ -444,25 +444,34 @@ private fun ScreenshotComparison(image: ImageBitmap, parameters: List<ParameterI
             modifier = Modifier.fillMaxSize().then(if (quality != "Low" && Build.VERSION.SDK_INT >= 31 && blur > 0f) Modifier.blur(blur.dp) else Modifier),
             contentScale = ContentScale.Fit, colorFilter = if (effect == null && (contrast != 1f || saturation != 1f || exposure != 0f)) filter else null)
         if (!original && quality == "High" && Build.VERSION.SDK_INT >= 31) {
-            depthBlur.forEachIndexed { index, radius ->
-                if (radius > .05f) {
+            val edges = listOf(0f, .30f, .65f, 1f)
+            val radii = depthBlur.map { if (it > .05f) (it + blur).coerceAtMost(24f) else blur }
+            var index = 0
+            while (index < radii.size) {
+                val start = index
+                val radius = radii[start]
+                var end = start + 1
+                while (end < radii.size && radii[end] == radius) end++
+                val topEdge = edges[start]
+                val bottomEdge = edges[end]
+                if (radius > blur) {
                     Box(Modifier.fillMaxSize().drawWithContent {
                         val scale = minOf(size.width / image.width, size.height / image.height)
                         val w = image.width * scale
                         val h = image.height * scale
                         val left = (size.width-w)/2f
                         val top = (size.height-h)/2f
-                        val edges = listOf(0f,.30f,.65f,1f)
-                        clipRect(left, top+h*edges[index], left+w, top+h*edges[index+1]) {
+                        clipRect(left, top+h*topEdge, left+w, top+h*bottomEdge) {
                             this@drawWithContent.drawContent()
                         }
                     }) {
                         Image(image, contentDescription = null,
-                            modifier = Modifier.fillMaxSize().blur((radius+blur).coerceAtMost(24f).dp),
+                            modifier = Modifier.fillMaxSize().blur(radius.dp),
                             contentScale = ContentScale.Fit,
-                            colorFilter = if (effect == null) filter else null)
+                            colorFilter = if (effect == null && (contrast != 1f || saturation != 1f || exposure != 0f)) filter else null)
                     }
                 }
+                index = end
             }
         }
         if (!original) Canvas(Modifier.fillMaxSize()) {
