@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.ui.localizedLabel
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -316,7 +318,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 modifier = Modifier.weight(1f).testTag("batch_import_zip_button"),
                             ) {
                                 Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(" Impor ZIP")
+                                Text(stringResource(R.string.batch_ui_19))
                             }
                             Button(
                                 onClick = {
@@ -396,7 +398,7 @@ class GlobalBatchActivity : ComponentActivity() {
                             ) {
                                 Text("${selected.size}/${xmlNames.size} XML dipilih", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                 Text(
-                                    text = "Ketuk baris untuk pilih",
+                                    text = stringResource(R.string.batch_ui_20),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                 )
@@ -424,7 +426,7 @@ class GlobalBatchActivity : ComponentActivity() {
                             OutlinedTextField(
                                 value = fileSearch,
                                 onValueChange = { fileSearch = it },
-                                placeholder = { Text("Cari nama file XML…") },
+                                placeholder = { Text(stringResource(R.string.batch_ui_21)) },
                                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -520,7 +522,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 selected = batchMode == "Preset",
                                 onClick = { batchMode = "Preset"; preview = null },
                                 leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Preset Atmosfer") },
+                                label = { Text(stringResource(R.string.batch_ui_22)) },
                                 enabled = !busy,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = SunsetAmber,
@@ -535,7 +537,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 selected = batchMode == "Parameter",
                                 onClick = { batchMode = "Parameter"; preview = null },
                                 leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Aturan Param") },
+                                label = { Text(stringResource(R.string.batch_ui_23)) },
                                 enabled = !busy,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = PacificCyan,
@@ -550,7 +552,7 @@ class GlobalBatchActivity : ComponentActivity() {
 
                         if (batchMode == "Preset") {
                             Text(
-                                text = "Mengedit tag asli secara non-destruktif (tidak menimpa komentar, region, atau parameter lain).",
+                                text = stringResource(R.string.batch_ui_24),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
@@ -608,7 +610,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                            Text("Tipe Target", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                            Text(stringResource(R.string.batch_ui_25), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Weather", "Modifier").forEach { s ->
                                     FilterChip(
@@ -645,14 +647,14 @@ class GlobalBatchActivity : ComponentActivity() {
                             OutlinedTextField(
                                 value = tags,
                                 onValueChange = { tags = it; preview = null },
-                                label = { Text("Nama parameter (pisah koma)") },
+                                label = { Text(stringResource(R.string.batch_ui_26)) },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
                                 value = group,
                                 onValueChange = { group = it; preview = null },
-                                label = { Text("Region / modifier (kosong = semua)") },
+                                label = { Text(stringResource(R.string.batch_ui_27)) },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -663,7 +665,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Text("Operasi", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                            Text(stringResource(R.string.batch_ui_28), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Set", "Add", "Subtract", "Multiply", "Percent", "Clamp").forEach { s ->
                                     FilterChip(
@@ -691,7 +693,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 OutlinedTextField(
                                     value = upper,
                                     onValueChange = { upper = it; preview = null },
-                                    label = { Text("Maksimum") },
+                                    label = { Text(stringResource(R.string.batch_ui_29)) },
                                     enabled = !busy,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -743,7 +745,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 enabled = !busy && (preview?.changedFiles ?: 0) > 0,
                                 colors = ButtonDefaults.buttonColors(containerColor = SunsetAmber, contentColor = ObsidianBg),
                                 modifier = Modifier.weight(1f).testTag("batch_apply_button"),
-                            ) { Text("Terapkan") }
+                            ) { Text(stringResource(R.string.batch_ui_13)) }
                         }
 
                         // Diff Preview Card
@@ -806,7 +808,7 @@ class GlobalBatchActivity : ComponentActivity() {
                             TextButton(
                                 onClick = { undo = files; files = original; redo = null; preview = null; status = "Original dipulihkan" },
                                 enabled = !busy && original.isNotEmpty(),
-                            ) { Text("Pulihkan", color = TextSecondary) }
+                            ) { Text(stringResource(R.string.batch_ui_30), color = TextSecondary) }
                         }
                     }
                 }
