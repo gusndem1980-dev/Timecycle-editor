@@ -826,6 +826,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             val (bytes, name) = withContext(Dispatchers.Default) {
                 val out = ByteArrayOutputStream()
                 val files = workspaceCurrentBytes.toMap()
+                GlobalBatch.validateUntouched(workspaceOriginalBytes, files, workspaceKinds.keys.filter { it.endsWith(".xml", true) }.toSet())
                 for ((path, original) in workspaceOriginalBytes) {
                     val current = files[path] ?: error("File hilang: $path")
                     if (path.endsWith(".xml", true) && path in workspaceKinds) {
