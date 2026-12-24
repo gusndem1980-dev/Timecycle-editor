@@ -922,12 +922,12 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
             heading to state.parameters.filter { it.tagName.lowercase() in tags && it.tokens.firstOrNull()?.toFloatOrNull()?.isFinite() == true }
         }
     }
-    Column(modifier = modifier.padding(horizontal = 16.dp)) {
+    Column(modifier = modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     com.example.ui.components.ModifierPreviewPanel(previewParameters)
     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            Text("Modifier Studio", style = MaterialTheme.typography.titleLarge)
+            Text("Modifier Studio", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             Text(state.selectedGroup.substringAfterLast("modifier: "), color = TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Safe", "Advanced", "Expert").forEach { mode ->
@@ -958,7 +958,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                     Text(parameter.tagName, color = MaterialTheme.colorScheme.onSurface)
                     Text(if (draft == current) parameter.tokens[0] else com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, draft, original, parameter.initialTokens[0], bounds, rangeMode), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     editError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Text("Range: $lower .. $upper | Step: ${com.example.core.ModifierRangeRegistry.step(parameter.tagName, bounds)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Range: $lower .. $upper | Step: ${com.example.core.ModifierRangeRegistry.step(parameter.tagName, bounds)}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     if (current < lower || current > upper) Text(if (english) "Current value outside selected range" else "Nilai saat ini di luar rentang pilihan", color = MaterialTheme.colorScheme.error)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
