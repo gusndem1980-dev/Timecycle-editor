@@ -624,9 +624,10 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         )
     }
 
+    @Synchronized
     fun exportValidatedBytes(): ByteArray {
         val bytes = exportBytes()
-        validateExport(originalBytes, bytes)
+        validateExport(originalBytes, bytes, snapshotParameters().associate { it.id to it.tokens })
         return bytes
     }
 
@@ -684,7 +685,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         private val SUPPORTED_ROOTS = setOf("timecycle_keyframe_data", "timecycle_modifier_data", "root")
         private val WHITESPACE = Regex("\\s+")
 
-        fun validateExport(original: ByteArray, exported: ByteArray) {
+        fun validateExport(original: ByteArray, exported: ByteArray, expectedTokens: Map<String, List<String>>? = null) {
             val before = XmlTimecycleEngine(original)
             val after = XmlTimecycleEngine(exported)
             require(before.rootTagName == after.rootTagName) { "Root XML berubah." }
@@ -709,8 +710,12 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             val expected = before.snapshotParameters().associateBy { it.id }
             val actual = after.snapshotParameters().associateBy { it.id }
             require(expected.keys == actual.keys) { "Identitas parameter XML berubah." }
+            require(expectedTokens == null || expectedTokens.keys == actual.keys) { "Identitas parameter aktif berubah." }
             for ((id, p) in expected) {
                 val q = actual.getValue(id)
+                require(expectedTokens == null || expectedTokens[id] == q.tokens) {
+                    "Nilai ekspor tidak sesuai editing: ${p.tagName}"
+                }
                 require(p.tokens.size == q.tokens.size) { "Jumlah slot berubah: ${p.tagName}" }
                 require(q.tokens.all { isValidToken(it) }) { "Nilai tidak valid: ${p.tagName}" }
                 require(q.tokens.zip(p.tokens).all { (a, b) -> a != ParameterItem.PLACEHOLDER || b == ParameterItem.PLACEHOLDER }) {
