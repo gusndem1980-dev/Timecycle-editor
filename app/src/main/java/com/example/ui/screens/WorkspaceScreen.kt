@@ -102,6 +102,26 @@ fun WorkspaceScreen(
                 ) {
                     Text(if (english) "Back up your original GTA V files before editing." else "Cadangkan file original GTA V sebelum mengedit.")
                     Text(if (english) "1. Import XML or ZIP.\n2. Select a file and region or modifier.\n3. Edit parameters and inspect the preview.\n4. Export and test in GTA V." else "1. Import XML atau ZIP.\n2. Pilih file dan region atau modifier.\n3. Edit parameter dan periksa preview.\n4. Export dan uji di GTA V.")
+                    HorizontalDivider(color = HairlineBorder)
+                    Text(
+                        if (english) "Main Timecycle — Weather & Time" else "Timecycle Utama — Cuaca & Waktu",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PacificCyan,
+                    )
+                    Text("w_clear.xml • w_rain.xml • w_extrasunny.xml")
+                    Text(if (english)
+                        "These files define the base visual environment for each weather, time and region. They control sky and cloud colors, sunlight, moonlight, sunrise and sunset, night brightness, fog, shadows and reflections."
+                    else
+                        "File ini mengatur visual dasar berdasarkan cuaca, waktu dan region: warna langit dan awan, cahaya matahari dan bulan, sunrise dan sunset, kecerahan malam, kabut, bayangan dan refleksi.")
+                    Text(if (english)
+                        "URBAN: Los Santos and surrounding urban areas.\nGLOBAL: Paleto Bay, Blaine County and surrounding countryside.\nALL: edits both regions when supported. Preview uses URBAN when available."
+                    else
+                        "URBAN: Los Santos dan wilayah perkotaan sekitarnya.\nGLOBAL: Paleto Bay, Blaine County dan wilayah pedesaan sekitarnya.\nALL: mengedit kedua region pada operasi yang mendukungnya. Preview menggunakan URBAN jika tersedia.")
+                    Text(if (english)
+                        "The Vinewood Hills area is an approximate transition observed in game, not an official boundary. Start with small adjustments to weather files before editing modifiers."
+                    else
+                        "Sekitar Vinewood Hills merupakan perkiraan wilayah transisi berdasarkan pengujian dalam game, bukan batas resmi. Mulai dari perubahan kecil pada file cuaca sebelum mengedit modifier.")
                     Text(if (english) "Preview is a simulation, not direct RAGE Engine rendering." else "Preview merupakan simulasi, bukan rendering langsung RAGE Engine.")
                 }
             },
