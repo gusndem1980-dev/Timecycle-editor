@@ -69,4 +69,28 @@ class ExportIntegrityTest {
             com.example.core.GlobalBatch.validateArchive(expected, duplicate.inputStream())
         }.isFailure)
     }
+
+    @Test
+    fun untouchedProtection_rejectsChangesOutsideEditableTargets() {
+        val original = linkedMapOf(
+            "mods/a.xml" to "<root/>".toByteArray(),
+            "mods/b.xml" to "<root/>".toByteArray(),
+            "metadata.xml" to "<metadata/>".toByteArray(),
+            "data.bin" to byteArrayOf(0, 1, 2, -1)
+        )
+        val editable = setOf("mods/a.xml")
+        val current = original + ("mods/a.xml" to "<root>2</root>".toByteArray())
+        com.example.core.GlobalBatch.validateUntouched(original, current, editable)
+        for (variant in listOf(
+            current - "data.bin",
+            current + ("extra.txt" to byteArrayOf()),
+            current + ("data.bin" to byteArrayOf(0, 1, 3, -1)),
+            current + ("metadata.xml" to "<metadata>changed</metadata>".toByteArray()),
+            current + ("mods/b.xml" to "<root>3</root>".toByteArray())
+        )) {
+            assertTrue(runCatching {
+                com.example.core.GlobalBatch.validateUntouched(original, variant, editable)
+            }.isFailure)
+        }
+    }
 }
