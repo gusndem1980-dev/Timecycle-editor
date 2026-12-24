@@ -114,4 +114,46 @@ class LargeModifierStressTest {
             } else assertArrayEquals(files.getValue(name), bytes)
         }
     }
+
+    @Test
+    fun repeatedEditing_invalidatesExportCacheAndPreservesHistory() {
+        val xml = buildString {
+            append("<timecycle_modifier_data>")
+            repeat(50) { group ->
+                append("<modifier name=\"repeat_$group\" numMods=\"20\" userFlags=\"0\">")
+                repeat(20) { index ->
+                    append("<stress_param_$index>1.000 0.750</stress_param_$index>")
+                }
+                append("</modifier>")
+            }
+            append("</timecycle_modifier_data>")
+        }.toByteArray(Charsets.UTF_8)
+        val engine = XmlTimecycleEngine(xml)
+        val ids = engine.snapshotParameters().map { it.id }
+        val id = ids.first()
+        fun verify(expected: Double) {
+            val bytes = engine.exportBytes()
+            val second = engine.exportBytes()
+            assertArrayEquals(bytes, second)
+            bytes.fill(0)
+            assertArrayEquals(second, engine.exportBytes())
+            val restored = XmlTimecycleEngine(second)
+            assertEquals(1000, restored.totalParameterCount())
+            assertEquals(expected, restored.parameterById(id)!!.numericAt(0)!!, 0.0)
+            assertTrue(restored.snapshotParameters().all { it.numericAt(1) == 0.75 })
+            assertTrue(restored.snapshotParameters().filter { it.id != id }.all { it.numericAt(0) == 1.0 })
+        }
+        repeat(250) { index ->
+            val value = index + 2
+            assertTrue(engine.editParameterRaw(id, "$value.000 0.750"))
+            if (index % 25 == 0) verify(value.toDouble())
+        }
+        verify(251.0)
+        repeat(100) { assertNotNull(engine.undo()) }
+        assertFalse(engine.canUndo())
+        verify(151.0)
+        repeat(100) { assertNotNull(engine.redo()) }
+        assertFalse(engine.canRedo())
+        verify(251.0)
+    }
 }
