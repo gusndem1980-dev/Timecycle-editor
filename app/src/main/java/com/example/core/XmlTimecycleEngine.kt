@@ -689,6 +689,23 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             val after = XmlTimecycleEngine(exported)
             require(before.rootTagName == after.rootTagName) { "Root XML berubah." }
             require(before.groupNames == after.groupNames) { "Struktur grup XML berubah." }
+            fun verifyStructure(a: org.w3c.dom.Element, b: org.w3c.dom.Element) {
+                require(a.tagName == b.tagName) { "Elemen XML berubah: ${a.tagName}" }
+                require(a.attributes.length == b.attributes.length) { "Jumlah atribut berubah: ${a.tagName}" }
+                for (i in 0 until a.attributes.length) {
+                    val attr = a.attributes.item(i)
+                    require(b.hasAttribute(attr.nodeName) && b.getAttribute(attr.nodeName) == attr.nodeValue) {
+                        "Atribut XML berubah: ${attr.nodeName}"
+                    }
+                }
+                fun children(e: org.w3c.dom.Element): List<org.w3c.dom.Element> =
+                    (0 until e.childNodes.length).mapNotNull { e.childNodes.item(it) as? org.w3c.dom.Element }
+                val ac = children(a)
+                val bc = children(b)
+                require(ac.size == bc.size) { "Jumlah elemen berubah: ${a.tagName}" }
+                for (i in ac.indices) verifyStructure(ac[i], bc[i])
+            }
+            verifyStructure(before.document.documentElement, after.document.documentElement)
             val expected = before.snapshotParameters().associateBy { it.id }
             val actual = after.snapshotParameters().associateBy { it.id }
             require(expected.keys == actual.keys) { "Identitas parameter XML berubah." }
