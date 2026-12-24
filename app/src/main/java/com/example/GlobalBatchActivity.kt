@@ -116,14 +116,14 @@ class GlobalBatchActivity : ComponentActivity() {
         } ?: "file.xml"
     }
 
-    private fun readUriBytes(uri: Uri): ByteArray {
+    private fun readUriBytes(uri: Uri, limit: Long = 96L * 1024 * 1024): ByteArray {
         return contentResolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(16384)
             while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
-                require(out.size() + n <= 96 * 1024 * 1024) { "Ukuran file melebihi 96 MB" }
+                require(out.size().toLong() + n <= limit) { "Ukuran file melebihi 96 MB" }
                 out.write(buf, 0, n)
             }
             out.toByteArray()
@@ -247,13 +247,20 @@ class GlobalBatchActivity : ComponentActivity() {
                 work {
                     val loaded = withContext(Dispatchers.IO) {
                         val map = LinkedHashMap<String, ByteArray>()
+                        require(uris.size <= 1000) { "Too many import files (max 1000)." }
+                        val limit = 96L * 1024 * 1024
+                        var total = 0L
+                        val names = HashSet<String>()
                         for (uri in uris) {
                             val name = queryDisplayName(uri)
-                            val bytes = readUriBytes(uri)
-                            if (name.endsWith(".zip", true)) {
-                                map.putAll(GlobalBatch.read(bytes.inputStream()))
-                            } else {
-                                map[name] = bytes
+                            val bytes = readUriBytes(uri, limit - total)
+                            val entries = if (name.endsWith(".zip", true))
+                                GlobalBatch.read(bytes.inputStream()) else mapOf(name to bytes)
+                            for ((path, data) in entries) {
+                                require(names.add(path.lowercase(java.util.Locale.ROOT))) { "Duplicate import filename: $path" }
+                                require(map.size < 1000 && total + data.size <= limit) { "Import exceeds 1000 entries or 96 MB." }
+                                map[path] = data
+                                total += data.size
                             }
                         }
                         map
