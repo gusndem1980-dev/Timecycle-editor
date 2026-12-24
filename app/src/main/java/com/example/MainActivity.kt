@@ -767,14 +767,22 @@ private fun RegionSelector(state: TimecycleUiState, onSelect: (String) -> Unit) 
             )
         }
     }
-    if (state.selectedGroup == TimecycleUiState.ALL_GROUPS) {
-        Text(
-            "Preview: URBAN jika tersedia • daftar: semua region",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+    val english = LocalContext.current.resources.configuration.locales[0].language == "en"
+    val description = when {
+        state.selectedGroup == TimecycleUiState.ALL_GROUPS ->
+            if (english) "All regions • Preview: URBAN when available" else "Semua region • Preview: URBAN jika tersedia"
+        state.selectedGroup.endsWith("region: GLOBAL", ignoreCase = true) ->
+            if (english) "Paleto Bay, Blaine County & surrounding countryside" else "Paleto Bay, Blaine County dan pedesaan sekitarnya"
+        state.selectedGroup.endsWith("region: URBAN", ignoreCase = true) ->
+            if (english) "Los Santos & surrounding urban areas" else "Los Santos dan perkotaan sekitarnya"
+        else -> state.selectedGroup.substringAfterLast("region: ")
     }
+    Text(
+        description,
+        style = MaterialTheme.typography.labelSmall,
+        color = TextSecondary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("region_description"),
+    )
 }
 
 @Composable
