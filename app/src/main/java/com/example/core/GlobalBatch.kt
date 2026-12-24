@@ -137,7 +137,7 @@ object GlobalBatch {
                             val edited = token.replace(raw) { t ->
                                 val i = index++
                                 val old = t.value.toDouble()
-                                if (slot != null && i != slot) {
+                                if ((mods && i != 0) || (slot != null && i != slot)) {
                                     t.value
                                 } else {
                                     val v = when (op) {
