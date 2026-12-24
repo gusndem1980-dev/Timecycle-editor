@@ -74,4 +74,44 @@ class LargeModifierStressTest {
         assertFalse(engine.canRedo())
         assertTrue(engine.snapshotParameters().all { it.numericAt(0) == 5.0 && it.numericAt(1) == 0.75 })
     }
+
+    @Test
+    fun multiFileZip_preservesUnselectedFilesAndSecondaryTokens() {
+        val xml = buildString {
+            append("<timecycle_modifier_data>")
+            repeat(250) { group ->
+                append("<modifier name=\"zip_$group\" numMods=\"20\" userFlags=\"0\">")
+                repeat(20) { index ->
+                    append("<stress_param_$index>1.000 0.750</stress_param_$index>")
+                }
+                append("</modifier>")
+            }
+            append("</timecycle_modifier_data>")
+        }.toByteArray(Charsets.UTF_8)
+        val files = (1..4).associate { "mods/timecycle_mods_$it.xml" to xml } +
+            ("readme.txt" to "unchanged".toByteArray())
+        val zip = java.io.ByteArrayOutputStream()
+        com.example.core.GlobalBatch.write(files, zip)
+        val imported = com.example.core.GlobalBatch.read(zip.toByteArray().inputStream())
+        val selected = files.keys.filter { it.endsWith("_1.xml") || it.endsWith("_2.xml") || it.endsWith("_3.xml") }.toSet()
+        val result = com.example.core.GlobalBatch.apply(
+            imported, selected, (0 until 20).map { "stress_param_$it" }.toSet(),
+            "Modifier", "", null, "Multiply", 2.0, 0.0
+        )
+        assertEquals(3, result.changedFiles)
+        assertEquals(15000, result.changedValues)
+        val output = java.io.ByteArrayOutputStream()
+        com.example.core.GlobalBatch.write(result.files, output)
+        val restored = com.example.core.GlobalBatch.read(output.toByteArray().inputStream())
+        assertEquals(files.keys, restored.keys)
+        for ((name, bytes) in restored) {
+            if (name in selected) {
+                val engine = XmlTimecycleEngine(bytes)
+                assertEquals(5000, engine.totalParameterCount())
+                assertTrue(engine.snapshotParameters().all {
+                    it.numericAt(0) == 2.0 && it.numericAt(1) == 0.75
+                })
+            } else assertArrayEquals(files.getValue(name), bytes)
+        }
+    }
 }
