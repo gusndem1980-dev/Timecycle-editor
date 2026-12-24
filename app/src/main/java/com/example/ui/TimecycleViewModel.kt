@@ -167,8 +167,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             changed.associateWith { before.getValue(it) },
             changed.associateWith { workspaceCurrentBytes.getValue(it) },
         ))
-        while (workspaceUndo.size > 10) workspaceUndo.removeLast()
         workspaceRedo.clear()
+        fun historyBytes(entry: WorkspaceBatchHistory): Long =
+            entry.before.values.sumOf { it.size.toLong() } + entry.after.values.sumOf { it.size.toLong() }
+        var retainedBytes = workspaceUndo.sumOf { historyBytes(it) }
+        // Keep the newest operation intact even if it exceeds the soft budget.
+        while (workspaceUndo.size > 1 && (workspaceUndo.size > 10 || retainedBytes > 64L * 1024 * 1024)) {
+            retainedBytes -= historyBytes(workspaceUndo.removeLast())
+        }
     }
 
     private fun workspaceMatches(snapshot: Map<String, ByteArray>): Boolean =
@@ -792,6 +798,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             engRes.onSuccess { loaded ->
                 workspaceActivePathRef = path
                 engine = loaded
+                if (loaded.isModifierFile) {
+                    cycleJob?.cancel()
+                    cycleJob = null
+                    _uiState.update { it.copy(isPlayingCycle = false) }
+                }
                 workspaceModCounts[path] = loaded.modifiedCount()
                 val slot = _uiState.value.activeSlotIndex.coerceIn(0, GtaTimeSlots.HOURS.lastIndex)
                 val hour = GtaTimeSlots.HOURS[slot].toFloat()
@@ -955,6 +966,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         return result.fold(
             onSuccess = { loaded ->
                 engine = loaded
+                if (loaded.isModifierFile) {
+                    cycleJob?.cancel()
+                    cycleJob = null
+                    _uiState.update { it.copy(isPlayingCycle = false) }
+                }
                 val slot = initialSlot.coerceIn(0, GtaTimeSlots.HOURS.lastIndex)
                 val hour = GtaTimeSlots.HOURS[slot].toFloat()
                 _uiState.update {
