@@ -155,12 +155,29 @@ class GlobalBatchActivity : ComponentActivity() {
         var status by remember { mutableStateOf("Impor ZIP atau pilih banyak file XML (target 21 file)") }
         var busy by remember { mutableStateOf(false) }
         val jobs = rememberCoroutineScope()
+        var importDecision by remember { mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null) }
+        val english = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "en"
+        importDecision?.let { decision ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { decision.complete(false) },
+                title = { Text(if (english) "Advanced Users Only" else "Khusus Pengguna Berpengalaman") },
+                text = { Text(if (english)
+                    "This import contains timecycle modifiers. Incorrect edits may cause white or black screens, broken lighting, FPS drops or mission visual issues. Keep an original backup before continuing."
+                else
+                    "Impor ini mengandung timecycle modifier. Kesalahan edit dapat menyebabkan layar putih atau hitam, pencahayaan rusak, FPS drop atau gangguan visual misi. Simpan backup original sebelum melanjutkan.") },
+                confirmButton = { TextButton(onClick = { decision.complete(true) }) { Text(if (english) "I Understand, Continue" else "Saya Paham, Lanjutkan") } },
+                dismissButton = { TextButton(onClick = { decision.complete(false) }) { Text(if (english) "Cancel" else "Batal") } },
+            )
+        }
 
         fun work(block: suspend () -> Unit) {
+            if (busy) return
             busy = true
             jobs.launch {
                 try {
                     block()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     status = e.message ?: "Terjadi kesalahan"
                 } finally {
@@ -176,6 +193,12 @@ class GlobalBatchActivity : ComponentActivity() {
                 xmlNames.associateWith { name ->
                     GlobalBatch.detectKind(loaded[name]!!) ?: TargetFileCatalog.classifyByName(name)
                 }
+            }
+            if (kinds.values.any { it == TargetFileCatalog.TargetKind.MODIFIER }) {
+                val decision = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                importDecision = decision
+                val accepted = try { decision.await() } finally { importDecision = null }
+                if (!accepted) return
             }
             files = loaded
             original = loaded
