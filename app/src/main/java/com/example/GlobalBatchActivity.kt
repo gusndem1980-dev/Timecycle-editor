@@ -94,6 +94,13 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 class GlobalBatchActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val language = newBase.getSharedPreferences("ui_settings", android.content.Context.MODE_PRIVATE).getString("language", "") ?: ""
+        val config = android.content.res.Configuration(newBase.resources.configuration)
+        if (language.isNotEmpty()) config.setLocale(java.util.Locale.forLanguageTag(language))
+        super.attachBaseContext(if (language.isEmpty()) newBase else newBase.createConfigurationContext(config))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -133,6 +140,8 @@ class GlobalBatchActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun BatchScreen(onBack: () -> Unit) {
+        val english = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "en"
+        fun tr(en: String, id: String) = if (english) en else id
         var files by remember { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
         var original by remember { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
         var fileKinds by remember { mutableStateOf<Map<String, TargetFileCatalog.TargetKind?>>(emptyMap()) }
@@ -152,11 +161,10 @@ class GlobalBatchActivity : ComponentActivity() {
         var op by remember { mutableStateOf("Multiply") }
         var value by remember { mutableStateOf("1.2") }
         var upper by remember { mutableStateOf("1") }
-        var status by remember { mutableStateOf("Impor ZIP atau pilih banyak file XML (target 21 file)") }
+        var status by remember { mutableStateOf(tr("Import ZIP or select multiple XML files (21 target files)", "Impor ZIP atau pilih banyak file XML (target 21 file)")) }
         var busy by remember { mutableStateOf(false) }
         val jobs = rememberCoroutineScope()
         var importDecision by remember { mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null) }
-        val english = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "en"
         importDecision?.let { decision ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { decision.complete(false) },
@@ -179,7 +187,7 @@ class GlobalBatchActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    status = e.message ?: "Terjadi kesalahan"
+                    status = e.message ?: tr("An error occurred", "Terjadi kesalahan")
                 } finally {
                     busy = false
                 }
@@ -188,7 +196,7 @@ class GlobalBatchActivity : ComponentActivity() {
 
         suspend fun loadFilesMap(loaded: Map<String, ByteArray>, label: String) {
             val xmlNames = TargetFileCatalog.sortPaths(loaded.keys.filter { it.endsWith(".xml", true) })
-            require(xmlNames.isNotEmpty()) { "Tidak ada file XML ditemukan" }
+            require(xmlNames.isNotEmpty()) { tr("No XML files found", "Tidak ada file XML ditemukan") }
             val kinds = withContext(Dispatchers.Default) {
                 xmlNames.associateWith { name ->
                     GlobalBatch.detectKind(loaded[name]!!) ?: TargetFileCatalog.classifyByName(name)
@@ -235,9 +243,9 @@ class GlobalBatchActivity : ComponentActivity() {
                 work {
                     val loaded = withContext(Dispatchers.IO) {
                         contentResolver.openInputStream(uri)?.use { GlobalBatch.read(it) }
-                            ?: error("Tidak dapat membuka arsip ZIP")
+                            ?: error(tr("Unable to open ZIP archive", "Tidak dapat membuka arsip ZIP"))
                     }
-                    loadFilesMap(loaded, "ZIP dimuat")
+                    loadFilesMap(loaded, tr("ZIP loaded", "ZIP dimuat"))
                 }
             }
         }
@@ -265,7 +273,7 @@ class GlobalBatchActivity : ComponentActivity() {
                         }
                         map
                     }
-                    loadFilesMap(loaded, "Multi-XML dimuat")
+                    loadFilesMap(loaded, tr("Multi-XML loaded", "Multi-XML dimuat"))
                 }
             }
         }
@@ -282,7 +290,7 @@ class GlobalBatchActivity : ComponentActivity() {
                         contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                             ?: error("Tidak dapat menyimpan arsip ZIP")
                     }
-                    status = "ZIP berhasil diekspor (${files.keys.count { it.endsWith(".xml", true) }} XML)"
+                    status = tr("ZIP exported (${files.keys.count { it.endsWith(".xml", true) }} XML)", "ZIP berhasil diekspor (${files.keys.count { it.endsWith(".xml", true) }} XML)")
                 }
             }
         }
@@ -377,7 +385,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().testTag("batch_export_zip_button"),
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null, tint = EmeraldLive, modifier = Modifier.size(18.dp))
-                                Text(" Ekspor ZIP (${xmlNames.size} XML)", color = EmeraldLive)
+                                Text(tr(" Export ZIP (${xmlNames.size} XML)", " Ekspor ZIP (${xmlNames.size} XML)"), color = EmeraldLive)
                             }
 
                             // 21-Target Coverage Indicator
@@ -431,7 +439,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("${selected.size}/${xmlNames.size} XML dipilih", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Text(tr("${selected.size}/${xmlNames.size} XML selected", "${selected.size}/${xmlNames.size} XML dipilih"), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                 Text(
                                     text = stringResource(R.string.batch_ui_20),
                                     style = MaterialTheme.typography.labelSmall,
@@ -760,7 +768,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                                 )
                                             }
                                             preview = r
-                                            status = "Preview: ${r.changedFiles} file, ${r.changedValues} nilai berubah"
+                                            status = tr("Preview: ${r.changedFiles} files, ${r.changedValues} values changed", "Preview: ${r.changedFiles} file, ${r.changedValues} nilai berubah")
                                         }
                                     }
                                 },
@@ -773,7 +781,7 @@ class GlobalBatchActivity : ComponentActivity() {
                                         undo = files
                                         redo = null
                                         files = it.files
-                                        status = "Diterapkan ke ${it.changedFiles} file (${it.changedValues} nilai)"
+                                        status = tr("Applied to ${it.changedFiles} files (${it.changedValues} values)", "Diterapkan ke ${it.changedFiles} file (${it.changedValues} nilai)")
                                         preview = null
                                     }
                                 },
@@ -833,15 +841,15 @@ class GlobalBatchActivity : ComponentActivity() {
 
                         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                             TextButton(
-                                onClick = { undo?.let { redo = files; files = it; undo = null; preview = null; status = "Undo selesai" } },
+                                onClick = { undo?.let { redo = files; files = it; undo = null; preview = null; status = tr("Undo complete", "Undo selesai") } },
                                 enabled = !busy && undo != null,
                             ) { Text("Undo", color = SunsetAmber) }
                             TextButton(
-                                onClick = { redo?.let { undo = files; files = it; redo = null; preview = null; status = "Redo selesai" } },
+                                onClick = { redo?.let { undo = files; files = it; redo = null; preview = null; status = tr("Redo complete", "Redo selesai") } },
                                 enabled = !busy && redo != null,
                             ) { Text("Redo", color = SunsetAmber) }
                             TextButton(
-                                onClick = { undo = files; files = original; redo = null; preview = null; status = "Original dipulihkan" },
+                                onClick = { undo = files; files = original; redo = null; preview = null; status = tr("Original restored", "Original dipulihkan") },
                                 enabled = !busy && original.isNotEmpty(),
                             ) { Text(stringResource(R.string.batch_ui_30), color = TextSecondary) }
                         }
