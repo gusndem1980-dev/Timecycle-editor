@@ -244,7 +244,12 @@ class GlobalBatchActivity : ComponentActivity() {
             if (uri != null) {
                 work {
                     withContext(Dispatchers.IO) {
-                        contentResolver.openOutputStream(uri, "wt")?.use { GlobalBatch.write(files, it) }
+                        val snapshot = files.toMap()
+                        val archive = java.io.ByteArrayOutputStream()
+                        GlobalBatch.write(snapshot, archive)
+                        val bytes = archive.toByteArray()
+                        GlobalBatch.validateArchive(snapshot, bytes.inputStream())
+                        contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                             ?: error("Tidak dapat menyimpan arsip ZIP")
                     }
                     status = "ZIP berhasil diekspor (${files.keys.count { it.endsWith(".xml", true) }} XML)"
