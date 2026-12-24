@@ -249,6 +249,31 @@ object GlobalBatch {
         return Result(output, changedFiles, changedValues, diffSamples)
     }
 
+    fun validateArchive(expected: Map<String, ByteArray>, input: InputStream) {
+        val verified = mutableSetOf<String>()
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                require(verified.add(entry.name)) { "Entri ZIP duplikat: ${entry.name}" }
+                val bytes = expected[entry.name] ?: error("Entri ZIP tidak dikenal: ${entry.name}")
+                val buffer = ByteArray(8192)
+                var offset = 0
+                while (true) {
+                    val n = zip.read(buffer)
+                    if (n < 0) break
+                    require(n <= bytes.size - offset) { "Ukuran entri ZIP berubah: ${entry.name}" }
+                    for (i in 0 until n) require(buffer[i] == bytes[offset + i]) {
+                        "Isi entri ZIP berubah: ${entry.name}"
+                    }
+                    offset += n
+                }
+                require(offset == bytes.size) { "Ukuran entri ZIP berubah: ${entry.name}" }
+                zip.closeEntry()
+            }
+        }
+        require(verified == expected.keys) { "Daftar entri ZIP berubah." }
+    }
+
     fun write(files: Map<String, ByteArray>, output: OutputStream) {
         ZipOutputStream(output).use { z ->
             files.forEach { (n, b) ->
