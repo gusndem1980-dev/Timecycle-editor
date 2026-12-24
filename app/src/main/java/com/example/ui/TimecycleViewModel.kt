@@ -49,6 +49,7 @@ enum class StudioTab(val label: String) {
 
 data class TimecycleUiState(
     val isLoading: Boolean = false,
+    val showModifierImportWarning: Boolean = false,
     val errorMessage: String? = null,
     val statusMessage: String? = null,
     val filename: String = "preset_nve_style.xml",
@@ -545,10 +546,28 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private var modifierImportDecision: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+
+    fun resolveModifierImport(accepted: Boolean) {
+        modifierImportDecision?.complete(accepted)
+    }
+
+    private suspend fun confirmModifierImport(): Boolean {
+        val decision = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        modifierImportDecision = decision
+        _uiState.update { it.copy(showModifierImportWarning = true) }
+        return try {
+            decision.await()
+        } finally {
+            modifierImportDecision = null
+            _uiState.update { it.copy(showModifierImportWarning = false) }
+        }
+    }
+
     fun openDocumentFromUri(uri: Uri) = openDocumentsFromUris(listOf(uri))
 
     fun openDocumentsFromUris(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() || _uiState.value.isLoading) return
         viewModelScope.launch {
             autoSaveJob?.cancel()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -606,6 +625,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 if (xmlItems.size == 1) {
                     val (uri, name, bytes) = xmlItems.first()
+                    val modifier = withContext(Dispatchers.Default) {
+                        GlobalBatch.detectKind(bytes) == TargetFileCatalog.TargetKind.MODIFIER ||
+                            TargetFileCatalog.classifyByName(name) == TargetFileCatalog.TargetKind.MODIFIER
+                    }
+                    if (modifier && !confirmModifierImport()) {
+                        _uiState.update { it.copy(isLoading = false) }
+                        return@onSuccess
+                    }
                     sourceUri = uri
                     hasBackedUpCurrentUri = false
                     clearWorkspaceState()
@@ -664,10 +691,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private suspend fun loadEntriesIntoWorkspace(archiveName: String?, rawEntries: Map<String, ByteArray>) {
-        sourceUri = null
-        hasBackedUpCurrentUri = false
-        clearWorkspaceState()
-        workspaceArchiveNameRef = archiveName
 
         val xmlPaths = TargetFileCatalog.sortPaths(rawEntries.keys.filter { it.endsWith(".xml", true) })
         if (xmlPaths.isEmpty()) {
@@ -680,6 +703,15 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 GlobalBatch.detectKind(b) ?: TargetFileCatalog.classifyByName(path)
             }
         }
+        if (detectedKinds.values.any { it == TargetFileCatalog.TargetKind.MODIFIER } && !confirmModifierImport()) {
+            _uiState.update { it.copy(isLoading = false) }
+            return
+        }
+        sourceUri = null
+        hasBackedUpCurrentUri = false
+        clearWorkspaceState()
+        workspaceArchiveNameRef = archiveName
+
         // Keep non-XML entries too so ZIP round-trip never drops anything
         for ((k, v) in rawEntries) {
             workspaceOriginalBytes[k] = v
