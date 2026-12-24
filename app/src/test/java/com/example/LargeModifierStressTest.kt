@@ -156,4 +156,40 @@ class LargeModifierStressTest {
         assertFalse(engine.canRedo())
         verify(251.0)
     }
+
+    @Test
+    fun largeExport_rejectsAttributeAndElementOrderChanges() {
+        val xml = buildString {
+            append("<timecycle_modifier_data version=\"1.000000\">")
+            repeat(500) { group ->
+                append("<modifier name=\"validate_$group\" numMods=\"40\" userFlags=\"0\">")
+                repeat(40) { index ->
+                    append("<stress_param_$index>1.000 0.750</stress_param_$index>")
+                }
+                append("</modifier>")
+            }
+            append("</timecycle_modifier_data>")
+        }.toByteArray(Charsets.UTF_8)
+        val engine = XmlTimecycleEngine(xml)
+        val id = engine.snapshotParameters().first().id
+        assertTrue(engine.editParameterRaw(id, "2.000 0.750"))
+        val exported = engine.exportValidatedBytes()
+        val restored = XmlTimecycleEngine(exported)
+        assertEquals(20000, restored.totalParameterCount())
+        assertEquals(2.0, restored.parameterById(id)!!.numericAt(0)!!, 0.0)
+        val source = exported.toString(Charsets.UTF_8)
+        val variants = listOf(
+            source.replaceFirst("userFlags=\"0\"", "userFlags=\"1\""),
+            source.replaceFirst("numMods=\"40\"", "numMods=\"39\""),
+            source.replaceFirst("version=\"1.000000\"", "version=\"2.000000\""),
+            source.replaceFirst("<stress_param_0>2.000 0.750</stress_param_0><stress_param_1>1.000 0.750</stress_param_1>",
+                "<stress_param_1>1.000 0.750</stress_param_1><stress_param_0>2.000 0.750</stress_param_0>")
+        )
+        for (variant in variants) {
+            assertFalse(source == variant)
+            assertTrue(runCatching {
+                XmlTimecycleEngine.validateExport(xml, variant.toByteArray(Charsets.UTF_8))
+            }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
 }
