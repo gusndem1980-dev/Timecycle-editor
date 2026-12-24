@@ -249,6 +249,15 @@ object GlobalBatch {
         return Result(output, changedFiles, changedValues, diffSamples)
     }
 
+    fun validateUntouched(original: Map<String, ByteArray>, current: Map<String, ByteArray>, editable: Set<String>) {
+        require(original.keys == current.keys) { "Daftar file berubah." }
+        for ((name, bytes) in original) {
+            if (name !in editable) require(bytes.contentEquals(current.getValue(name))) {
+                "File di luar target editing berubah: $name"
+            }
+        }
+    }
+
     fun validateArchive(expected: Map<String, ByteArray>, input: InputStream) {
         val verified = mutableSetOf<String>()
         ZipInputStream(input).use { zip ->
