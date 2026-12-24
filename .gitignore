@@ -17,3 +17,17 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Local credentials and signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env.*
+!.env.example
+keystore.properties
+key.properties
+signing.properties
+*service-account*.json
