@@ -105,7 +105,8 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release signing skipped: configure all four repository secrets."
+            echo "::error::Release signing requires all four repository secrets."
+            exit 1
           fi
       - uses: actions/checkout@v4
         if: steps.signing.outputs.ready == 'true'
@@ -143,18 +144,22 @@ jobs:
       - name: Verify APK signature
         if: steps.signing.outputs.ready == 'true'
         run: |
+          set -euo pipefail
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$APKSIGNER"
           for apk in app/build/outputs/apk/release/*.apk; do
             "$APKSIGNER" verify --verbose --print-certs "$apk"
+            sha256sum "$apk" > "$apk.sha256"
           done
       - name: Upload signed release APK
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: timecycle-signed-release-apk
-          retention-days: 14
-          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/*.apk.sha256
           if-no-files-found: error
       - name: Remove temporary keystore
         if: always()
