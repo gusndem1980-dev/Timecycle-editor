@@ -157,6 +157,28 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TimecycleLabApp(viewModel: TimecycleViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (state.showModifierImportWarning) {
+        val english = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "en"
+        AlertDialog(
+            onDismissRequest = { viewModel.resolveModifierImport(false) },
+            title = { Text(if (english) "Advanced Users Only" else "Khusus Pengguna Berpengalaman") },
+            text = { Text(if (english)
+                "This import contains timecycle modifiers. Incorrect edits may cause white or black screens, broken lighting, FPS drops or mission visual issues. Keep an original backup before continuing."
+            else
+                "Impor ini mengandung timecycle modifier. Kesalahan edit dapat menyebabkan layar putih atau hitam, pencahayaan rusak, FPS drop atau gangguan visual misi. Simpan backup original sebelum melanjutkan.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { viewModel.resolveModifierImport(true) }) {
+                    Text(if (english) "I Understand, Continue" else "Saya Paham, Lanjutkan")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { viewModel.resolveModifierImport(false) }) {
+                    Text(if (english) "Cancel" else "Batal")
+                }
+            },
+        )
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     var showRestoreConfirm by remember { mutableStateOf(false) }
 
