@@ -1447,7 +1447,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
         val res = withContext(Dispatchers.IO) {
             runCatching {
-                val xmlBytes = e.exportBytes()
+                val xmlBytes = e.exportValidatedBytes()
                 val cr = getApplication<Application>().contentResolver
 
                 if (!hasBackedUpCurrentUri) {
