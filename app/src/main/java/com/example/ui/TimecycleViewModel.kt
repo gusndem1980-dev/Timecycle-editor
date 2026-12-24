@@ -574,6 +574,9 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             val loadedList = withContext(Dispatchers.IO) {
                 runCatching {
                     val cr = getApplication<Application>().contentResolver
+                    require(uris.size <= 1000) { "Too many import files (max 1000)." }
+                    var totalBytes = 0L
+                    val names = HashSet<String>()
                     uris.map { uri ->
                         runCatching {
                             cr.takePersistableUriPermission(
@@ -587,6 +590,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (idx >= 0) c.getString(idx) else null
                             } else null
                         } ?: "timecycle.xml"
+                        require(names.add(name.lowercase(java.util.Locale.ROOT))) { "Duplicate import filename: $name" }
                         require(!name.endsWith(".rpf", ignoreCase = true)) { "RPF7 tidak didukung. Ekstrak XML terlebih dahulu atau impor ZIP." }
                         val bytes = cr.openInputStream(uri)?.use { input ->
                             val out = ByteArrayOutputStream()
@@ -594,13 +598,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                             while (true) {
                                 val n = input.read(buf)
                                 if (n < 0) break
-                                require(out.size() + n <= MAX_FILE_BYTES) {
+                                require(totalBytes + out.size() + n <= MAX_FILE_BYTES) {
                                     "Ukuran file melebihi batas 96 MB."
                                 }
                                 out.write(buf, 0, n)
                             }
                             out.toByteArray()
                         } ?: error("Tidak dapat membaca file '$name' dari penyimpanan.")
+                        totalBytes += bytes.size
                         Triple(uri, name, bytes)
                     }
                 }
