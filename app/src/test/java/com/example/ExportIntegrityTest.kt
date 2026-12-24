@@ -34,4 +34,39 @@ class ExportIntegrityTest {
         assertNotNull(engine.redo())
         assertArrayEquals(exported, engine.exportValidatedBytes())
     }
+
+    @Test
+    fun archiveIntegrity_rejectsMissingExtraAndAlteredEntries() {
+        val expected = linkedMapOf(
+            "mods/a.xml" to "<root/>".toByteArray(),
+            "assets/data.bin" to ByteArray(20000) { (it % 251).toByte() },
+            "empty.txt" to byteArrayOf()
+        )
+        fun archive(files: Map<String, ByteArray>): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            com.example.core.GlobalBatch.write(files, out)
+            return out.toByteArray()
+        }
+        com.example.core.GlobalBatch.validateArchive(expected, archive(expected).inputStream())
+        val variants = listOf(
+            expected - "empty.txt",
+            expected + ("extra.txt" to byteArrayOf(1)),
+            expected + ("assets/data.bin" to expected.getValue("assets/data.bin").copyOf().apply { this[8192] = 0 }),
+            expected + ("assets/data.bin" to byteArrayOf(1)),
+            expected + ("empty.txt" to byteArrayOf(1))
+        )
+        for (variant in variants) {
+            assertTrue(runCatching {
+                com.example.core.GlobalBatch.validateArchive(expected, archive(variant).inputStream())
+            }.isFailure)
+        }
+        val duplicate = archive(expected + ("mods/b.xml" to "<root/>".toByteArray()))
+        val marker = "mods/b.xml".toByteArray()
+        for (i in 0..duplicate.size - marker.size) {
+            if (marker.indices.all { duplicate[i + it] == marker[it] }) duplicate[i + 5] = 'a'.code.toByte()
+        }
+        assertTrue(runCatching {
+            com.example.core.GlobalBatch.validateArchive(expected, duplicate.inputStream())
+        }.isFailure)
+    }
 }
