@@ -833,18 +833,10 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 GlobalBatch.write(files, out)
-                val verified = mutableSetOf<String>()
-                java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        require(verified.add(entry.name)) { "Entri ZIP duplikat: ${entry.name}" }
-                        require(files[entry.name]?.contentEquals(zip.readBytes()) == true) { "Entri ZIP rusak: ${entry.name}" }
-                        zip.closeEntry()
-                    }
-                }
-                require(verified == files.keys) { "Isi ZIP tidak lengkap." }
+                val archiveBytes = out.toByteArray()
+                GlobalBatch.validateArchive(files, archiveBytes.inputStream())
                 val base = workspaceArchiveNameRef?.removeSuffix(".zip") ?: "timecycle_21_target"
-                out.toByteArray() to "${base}_edited.zip"
+                archiveBytes to "${base}_edited.zip"
             }
             _uiState.update {
                 it.copy(
