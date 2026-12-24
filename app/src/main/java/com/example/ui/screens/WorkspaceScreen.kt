@@ -122,6 +122,34 @@ fun WorkspaceScreen(
                         "The Vinewood Hills area is an approximate transition observed in game, not an official boundary. Start with small adjustments to weather files before editing modifiers."
                     else
                         "Sekitar Vinewood Hills merupakan perkiraan wilayah transisi berdasarkan pengujian dalam game, bukan batas resmi. Mulai dari perubahan kecil pada file cuaca sebelum mengedit modifier.")
+                    HorizontalDivider(color = HairlineBorder)
+                    Text(
+                        "Timecycle Modifiers",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PacificCyan,
+                    )
+                    Text("timecycle_mods_1.xml — timecycle_mods_4.xml")
+                    Text(if (english)
+                        "Modifiers alter or blend with the base timecycle in specific game contexts. Their effects depend on activation, intensity and game state. The four files are not separate day, night or weather categories."
+                    else
+                        "Modifier mengubah atau berpadu dengan timecycle dasar dalam konteks tertentu. Efeknya bergantung pada aktivasi, intensitas dan kondisi game. Keempat file bukan kategori siang, malam atau cuaca yang terpisah.")
+                    Text(if (english)
+                        "Examples: underwater blue-green tint and fog; house, garage and FIB interior lighting; camera overlays and scanlines; drunk effects, night vision, thermal vision, explosions, depth of field and cutscene effects. Exact activation varies by modifier and game version."
+                    else
+                        "Contoh: warna biru-hijau dan kabut bawah air; pencahayaan interior rumah, garasi dan FIB; overlay kamera dan scanline; efek mabuk, night vision, thermal vision, ledakan, depth of field dan cutscene. Aktivasi spesifik bergantung pada modifier dan versi game.")
+                    Text(if (english)
+                        "Select the intended modifier group, change one parameter at a time, compare Original and Modified, and use Undo if necessary. Preserve secondary tokens unless their purpose is known. Export a copy, install it using a compatible RPF editor and test the relevant scene in GTA V."
+                    else
+                        "Pilih grup modifier yang dituju, ubah satu parameter setiap kali, bandingkan Original dan Modified, lalu gunakan Undo bila perlu. Pertahankan token kedua jika fungsinya belum diketahui. Ekspor salinan, pasang melalui RPF editor yang kompatibel dan uji adegan terkait di GTA V.")
+                    Text(
+                        if (english)
+                            "Advanced users only: incorrect modifier edits can cause white or black screens, broken interior lighting, excessive blur, FPS drops and incorrect mission or cutscene visuals. Always keep an original backup."
+                        else
+                            "Khusus pengguna berpengalaman: kesalahan edit modifier dapat menyebabkan layar putih atau hitam, pencahayaan interior rusak, blur berlebihan, FPS drop dan gangguan visual misi atau cutscene. Selalu simpan backup original.",
+                        color = SunsetAmber,
+                        fontWeight = FontWeight.Medium,
+                    )
                     Text(if (english) "Preview is a simulation, not direct RAGE Engine rendering." else "Preview merupakan simulasi, bukan rendering langsung RAGE Engine.")
                 }
             },
