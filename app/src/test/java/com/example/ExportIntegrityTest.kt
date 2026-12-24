@@ -93,4 +93,37 @@ class ExportIntegrityTest {
             }.isFailure)
         }
     }
+
+    @Test
+    fun corruptedInputs_rejectMalformedXmlAndUnsafeZipEntries() {
+        val invalidXml = listOf(
+            "<timecycle_modifier_data><modifier>".toByteArray(),
+            "<!DOCTYPE root [<!ENTITY x 'test'>]><root>&x;</root>".toByteArray(),
+            "<root>".toByteArray() + byteArrayOf(0) + "</root>".toByteArray(),
+            "<root>".toByteArray() + byteArrayOf(0xC3.toByte(), 0x28) + "</root>".toByteArray()
+        )
+        for (bytes in invalidXml) {
+            assertTrue(runCatching { XmlTimecycleEngine(bytes) }.isFailure)
+        }
+        fun archive(name: String): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            com.example.core.GlobalBatch.write(mapOf(name to "<root/>".toByteArray()), out)
+            return out.toByteArray()
+        }
+        val valid = archive("mods/a.xml")
+        assertEquals(setOf("mods/a.xml"), com.example.core.GlobalBatch.read(valid.inputStream()).keys)
+        val invalidZip = listOf(
+            archive("../a.xml"),
+            archive("/a.xml"),
+            archive("C:/a.xml"),
+            archive("readme.txt"),
+            valid.copyOf(12),
+            byteArrayOf(1, 2, 3)
+        )
+        for (bytes in invalidZip) {
+            assertTrue(runCatching {
+                com.example.core.GlobalBatch.read(bytes.inputStream())
+            }.isFailure)
+        }
+    }
 }
