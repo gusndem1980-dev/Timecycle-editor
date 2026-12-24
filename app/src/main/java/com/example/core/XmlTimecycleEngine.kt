@@ -733,7 +733,14 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         fun checkedXmlBytes(bytes: ByteArray): ByteArray {
             val clean = stripBom(bytes)
             require(clean.none { it == 0.toByte() }) { "XML harus menggunakan encoding UTF-8 tanpa byte NUL." }
-            val source = clean.toString(Charsets.UTF_8)
+            val source = try {
+                Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(clean)).toString()
+            } catch (e: java.nio.charset.CharacterCodingException) {
+                throw IllegalArgumentException("Encoding XML UTF-8 tidak valid.", e)
+            }
             require(!source.contains("<!DOCTYPE", true) && !source.contains("<!ENTITY", true)) { "DTD dan ENTITY tidak diizinkan." }
             return clean
         }
