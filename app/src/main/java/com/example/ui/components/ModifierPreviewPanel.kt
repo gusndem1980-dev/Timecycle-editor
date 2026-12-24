@@ -147,9 +147,9 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             phase.value = (phase.value + 0.012f) % 1f
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().clipToBounds().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Before / After", style = MaterialTheme.typography.titleMedium)
+            Text("Before / After", style = MaterialTheme.typography.titleMedium, color = com.example.ui.theme.TextPrimary, modifier = Modifier.weight(1f))
             Row {
                 TextButton(onClick = { fullscreen = true; moving = false }) { Text("Fullscreen") }
                 TextButton(onClick = { expanded = !expanded; if (!expanded) moving = false }) { Text(if (expanded) "Collapse" else "Expand") }
@@ -222,12 +222,12 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
             // Keep only one comparison renderer composed while fullscreen is open.
             if (!fullscreen) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Original", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp), effectiveQuality)
+                    Text("Original", style = MaterialTheme.typography.labelMedium, color = com.example.ui.theme.TextPrimary)
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, true, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, true, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp).clipToBounds(), effectiveQuality)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Modified", style = MaterialTheme.typography.labelMedium)
-                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp), effectiveQuality)
+                    Text("Modified", style = MaterialTheme.typography.labelMedium, color = com.example.ui.theme.TextPrimary)
+                    if (screenshot != null) ScreenshotComparison(screenshot!!, parameters, false, depthProfile, quality = effectiveQuality) else ModifierScene(parameters, false, scene, moving, phase, Modifier.fillMaxWidth().height(100.dp).clipToBounds(), effectiveQuality)
                 }
             }
         }
@@ -262,7 +262,7 @@ fun ModifierPreviewPanel(parameters: List<ParameterItem>) {
                             val sides = if (mode == "Both") listOf(true,false) else listOf(mode == "Original")
                             sides.forEach { original ->
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (original) "Original" else "Modified")
+                                    Text(if (original) "Original" else "Modified", color = MaterialTheme.colorScheme.onSurface)
                                     Box(Modifier.fillMaxWidth().height(previewHeight).clipToBounds()) {
                                         Box(Modifier.fillMaxSize().graphicsLayer {
                                             scaleX = zoom; scaleY = zoom
