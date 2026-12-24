@@ -280,7 +280,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                             selected = selected,
                             onClick = { viewModel.selectTab(tab) },
                             icon = { TabIcon(tab, selected) },
-                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(localizedTabLabel(tab), style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = ObsidianBg,
                                 selectedTextColor = SunsetAmber,
@@ -379,7 +379,7 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                                 icon = { TabIcon(tab, selected) },
                                 label = {
                                     Text(
-                                        text = tab.label,
+                                        text = localizedTabLabel(tab),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                     )
@@ -730,6 +730,16 @@ private fun AnimatedTabContent(
 }
 
 @Composable
+private fun localizedTabLabel(tab: StudioTab): String {
+    val english = LocalContext.current.resources.configuration.locales[0].language == "en"
+    return when (tab) {
+        StudioTab.COLORS -> if (english) "Colors" else "Warna"
+        StudioTab.PARAMETERS -> if (english) "Parameters" else "Parameter"
+        else -> tab.label
+    }
+}
+
+@Composable
 private fun TabIcon(tab: StudioTab, selected: Boolean) {
     val icon = when (tab) {
         StudioTab.STUDIO -> if (selected) Icons.Filled.Palette else Icons.Outlined.Palette
@@ -737,7 +747,7 @@ private fun TabIcon(tab: StudioTab, selected: Boolean) {
         StudioTab.PARAMETERS -> if (selected) Icons.Filled.List else Icons.Outlined.List
         StudioTab.WORKSPACE -> if (selected) Icons.Filled.FolderOpen else Icons.Outlined.FolderOpen
     }
-    Icon(imageVector = icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
+    Icon(imageVector = icon, contentDescription = localizedTabLabel(tab), modifier = Modifier.size(22.dp))
 }
 
 private fun activeSceneBadge(state: TimecycleUiState): String {
@@ -831,7 +841,7 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = query, onValueChange = { query = it },
-                    label = { Text(if (Locale.getDefault().language == "id") "Cari modifier" else "Search modifier") },
+                    label = { Text(if (LocalContext.current.resources.configuration.locales[0].language != "en") "Cari modifier" else "Search modifier") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                     items(groups, key = { it }) { group ->
@@ -849,6 +859,20 @@ private fun ModifierSelector(state: TimecycleUiState, onSelect: (String) -> Unit
 
 @Composable
 private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleViewModel, modifier: Modifier) {
+    val english = LocalContext.current.resources.configuration.locales[0].language == "en"
+    fun localizedHeading(heading: String): String = if (english) heading else when (heading) {
+        "Blur & Depth of Field" -> "Blur & Kedalaman Fokus"
+        "Fog & Haze" -> "Kabut & Haze"
+        "Post Processing" -> "Pascaproses"
+        "Lighting & Ambient" -> "Pencahayaan & Ambient"
+        "Advanced Parameters" -> "Parameter Lanjutan"
+        "Fog & Blur Quick Controls" -> "Kontrol Cepat Kabut & Blur"
+        "Depth of Field Controls" -> "Kontrol Kedalaman Fokus"
+        "Lighting & Ambient Controls" -> "Kontrol Pencahayaan & Ambient"
+        "PostFX Controls" -> "Kontrol PostFX"
+        else -> heading
+    }
+
     var rangeMode by remember { mutableStateOf("Safe") }
     var previewDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
     var renderedDraft by remember(state.selectedGroup, state.parameters) { mutableStateOf<Pair<String, String>?>(null) }
@@ -914,8 +938,8 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
         }
         for ((heading, quickParams) in quickSections) {
         if (quickParams.isNotEmpty()) {
-            item { Text(heading, style = MaterialTheme.typography.titleMedium)
-                if (heading == "PostFX Controls") Text("Test contrast and bloom changes in game. Slider ranges are not validated engine limits.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            item { Text(localizedHeading(heading), style = MaterialTheme.typography.titleMedium)
+                if (heading == "PostFX Controls") Text(if (english) "Test contrast and bloom changes in game. Slider ranges are not validated engine limits." else "Uji perubahan kontras dan bloom di game. Rentang slider bukan batas engine yang terverifikasi.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
             items(quickParams, key = { "quick:" + it.id }) { parameter ->
                 val current = parameter.tokens.first().toFloat()
@@ -935,7 +959,7 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                     Text(if (draft == current) parameter.tokens[0] else com.example.core.ModifierRangeRegistry.quantizedToken(parameter.tagName, draft, original, parameter.initialTokens[0], bounds, rangeMode), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     editError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Text("Range: $lower .. $upper | Step: ${com.example.core.ModifierRangeRegistry.step(parameter.tagName, bounds)}", style = MaterialTheme.typography.bodySmall)
-                    if (current < lower || current > upper) Text("Current value outside selected range", color = MaterialTheme.colorScheme.error)
+                    if (current < lower || current > upper) Text(if (english) "Current value outside selected range" else "Nilai saat ini di luar rentang pilihan", color = MaterialTheme.colorScheme.error)
                     if (parameter.tagName.equals("dof_enable_hq", true)) {
                         androidx.compose.material3.Switch(checked = draft != 0f, onCheckedChange = { enabled -> draft = if (enabled) 1f else 0f; commit(draft) })
                     } else androidx.compose.material3.Slider(
@@ -948,15 +972,15 @@ private fun ModifierStudioPanel(state: TimecycleUiState, viewModel: TimecycleVie
                         valueRange = lower..upper,
                     )
                     Row {
-                        TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openParameterEditor(parameter) }) { Text("Edit value") }
-                        TextButton(onClick = { draft = original; commit(original) }) { Text("Reset") }
+                        TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openParameterEditor(parameter) }) { Text(if (english) "Edit value" else "Edit nilai") }
+                        TextButton(onClick = { draft = original; commit(original) }) { Text(if (english) "Reset" else "Atur ulang") }
                     }
                 }
             }
         }
         }
         if (state.colorGroups.isNotEmpty()) {
-            item { Text("RGB Colors", style = MaterialTheme.typography.titleMedium) }
+            item { Text(if (english) "RGB Colors" else "Warna RGB", style = MaterialTheme.typography.titleMedium) }
             items(state.colorGroups, key = { "color:" + it.id }) { color ->
                 TextButton(enabled = rangeMode == "Expert", onClick = { viewModel.openColorPicker(color) }, modifier = Modifier.fillMaxWidth()) {
                     Text(color.displayLabel)
