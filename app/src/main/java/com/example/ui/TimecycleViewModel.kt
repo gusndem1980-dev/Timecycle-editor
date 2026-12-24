@@ -44,7 +44,7 @@ enum class StudioTab(val label: String) {
     STUDIO("Studio"),
     COLORS("Warna"),
     PARAMETERS("Parameter"),
-    WORKSPACE("File & CI"),
+    WORKSPACE("Import / Export"),
 }
 
 data class TimecycleUiState(
