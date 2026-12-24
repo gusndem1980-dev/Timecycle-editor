@@ -89,6 +89,29 @@ fun WorkspaceScreen(
     modifier: Modifier = Modifier,
 ) {
     var showAllDiffs by remember { mutableStateOf(false) }
+    var showGuide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showGuide) {
+        val english = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language == "en"
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showGuide = false },
+            title = { Text("How It Works") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(if (english) "Back up your original GTA V files before editing." else "Cadangkan file original GTA V sebelum mengedit.")
+                    Text(if (english) "1. Import XML or ZIP.\n2. Select a file and region or modifier.\n3. Edit parameters and inspect the preview.\n4. Export and test in GTA V." else "1. Import XML atau ZIP.\n2. Pilih file dan region atau modifier.\n3. Edit parameter dan periksa preview.\n4. Export dan uji di GTA V.")
+                    Text(if (english) "Preview is a simulation, not direct RAGE Engine rendering." else "Preview merupakan simulasi, bukan rendering langsung RAGE Engine.")
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showGuide = false }) {
+                    Text(if (english) "Close" else "Tutup")
+                }
+            },
+        )
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -175,6 +198,13 @@ fun WorkspaceScreen(
                             Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(stringResource(R.string.ui_local_14))
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showGuide = true },
+                        modifier = Modifier.fillMaxWidth().testTag("how_it_works_button"),
+                    ) {
+                        Text("How It Works")
                     }
 
                     Row(
