@@ -1,0 +1,52 @@
+name: Publish Timecycle Lab v2.1.0
+on:
+  push:
+    branches: [development/v2.1]
+    paths: ['.github/workflows/publish-v2.1.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-timecycle-v2.1.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 61b52baa53a54cb7c39efc9f8e9346556ab1507d
+      - name: Retrieve and verify approved APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download 51510843951 --name timecycle-signed-release-apk --dir approved
+          mapfile -t apks < <(find approved -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          test -f "$apk.sha256"
+          expected=$(awk 'NR==1 {print $1}' "$apk.sha256")
+          actual=$(sha256sum "$apk" | awk '{print $1}')
+          test "$expected" = "$actual"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs "$apk" | tee signature.txt
+          grep -F '3cc14f2f6c534f7fd120bba0f092f52b0d08c606a69f2e28f1727ed7762b0da5' signature.txt
+          mkdir -p release-assets
+          cp "$apk" release-assets/Timecycle-Lab-v2.1.0.apk
+          (cd release-assets && sha256sum Timecycle-Lab-v2.1.0.apk > Timecycle-Lab-v2.1.0.apk.sha256)
+      - name: Publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed 's/## v2.1.0 — Release candidate/## v2.1.0 — Stable/' CHANGELOG.md > release-notes.md
+          if gh release view v2.1.0 >/dev/null 2>&1; then
+            echo "::error::Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create v2.1.0 release-assets/Timecycle-Lab-v2.1.0.apk release-assets/Timecycle-Lab-v2.1.0.apk.sha256 --target 61b52baa53a54cb7c39efc9f8e9346556ab1507d --title "Timecycle Lab v2.1.0 Stable" --notes-file release-notes.md --latest
+          gh release view v2.1.0 --json url,isDraft,isPrerelease,assets
