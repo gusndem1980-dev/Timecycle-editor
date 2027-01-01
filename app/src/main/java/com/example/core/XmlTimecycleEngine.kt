@@ -714,7 +714,7 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
                     org.w3c.dom.Node.TEXT_NODE,
                     org.w3c.dom.Node.CDATA_SECTION_NODE -> {
                         val parent = a.parentNode as? org.w3c.dom.Element
-                        if (parent !in editableElements) {
+                        if (parent == null || parent !in editableElements) {
                             require(a.nodeValue == b.nodeValue) {
                                 "Konten XML non-parameter berubah pada ${parent?.tagName ?: a.nodeName}."
                             }
