@@ -167,52 +167,53 @@ class SessionStorage(context: Context) {
         }
     }
 
-    private fun readSnapshot(file: File): SavedSession? = runCatching {
+    private fun readSnapshot(file: File): SavedSession? {
         if (!file.isFile) return null
+        return runCatching {
+            FileInputStream(file).use { fileInput ->
+                val header = DataInputStream(fileInput)
+                if (header.readInt() != MAGIC || header.readInt() != FORMAT_VERSION) {
+                    return null
+                }
 
-        FileInputStream(file).use { fileInput ->
-            val header = DataInputStream(fileInput)
-            if (header.readInt() != MAGIC || header.readInt() != FORMAT_VERSION) {
-                return null
+                val checksum = CRC32()
+                val checkedInput = CheckedInputStream(fileInput, checksum)
+                val body = DataInputStream(checkedInput)
+
+                val filenameLength = body.readInt()
+                if (filenameLength !in 0..MAX_FILENAME_BYTES) return null
+                val filenameBytes = ByteArray(filenameLength)
+                body.readFully(filenameBytes)
+                val filename = String(filenameBytes, Charsets.UTF_8)
+
+                val isTemplate = body.readBoolean()
+                val activeSlot = body.readInt().coerceIn(0, 12)
+
+                val originalLength = body.readInt()
+                if (originalLength !in 0..MAX_SESSION_BYTES) return null
+                val originalBytes = ByteArray(originalLength)
+                body.readFully(originalBytes)
+
+                val currentLength = body.readInt()
+                if (currentLength !in 0..MAX_SESSION_BYTES) return null
+                val currentBytes = ByteArray(currentLength)
+                body.readFully(currentBytes)
+
+                val expectedChecksum = DataInputStream(fileInput).readLong()
+                if (checksum.value != expectedChecksum || fileInput.read() != -1) {
+                    return null
+                }
+
+                SavedSession(
+                    filename = filename,
+                    isTemplate = isTemplate,
+                    activeSlot = activeSlot,
+                    originalBytes = originalBytes,
+                    currentBytes = currentBytes,
+                )
             }
-
-            val checksum = CRC32()
-            val checkedInput = CheckedInputStream(fileInput, checksum)
-            val body = DataInputStream(checkedInput)
-
-            val filenameLength = body.readInt()
-            if (filenameLength !in 0..MAX_FILENAME_BYTES) return null
-            val filenameBytes = ByteArray(filenameLength)
-            body.readFully(filenameBytes)
-            val filename = String(filenameBytes, Charsets.UTF_8)
-
-            val isTemplate = body.readBoolean()
-            val activeSlot = body.readInt().coerceIn(0, 12)
-
-            val originalLength = body.readInt()
-            if (originalLength !in 0..MAX_SESSION_BYTES) return null
-            val originalBytes = ByteArray(originalLength)
-            body.readFully(originalBytes)
-
-            val currentLength = body.readInt()
-            if (currentLength !in 0..MAX_SESSION_BYTES) return null
-            val currentBytes = ByteArray(currentLength)
-            body.readFully(currentBytes)
-
-            val expectedChecksum = DataInputStream(fileInput).readLong()
-            if (checksum.value != expectedChecksum || fileInput.read() != -1) {
-                return null
-            }
-
-            SavedSession(
-                filename = filename,
-                isTemplate = isTemplate,
-                activeSlot = activeSlot,
-                originalBytes = originalBytes,
-                currentBytes = currentBytes,
-            )
-        }
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     private fun loadLegacySession(): SavedSession? {
         val legacy = runCatching {
