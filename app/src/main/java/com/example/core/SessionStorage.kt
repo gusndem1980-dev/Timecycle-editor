@@ -97,6 +97,7 @@ class SessionStorage(context: Context) {
         val current = readSnapshot(sessionFile)
         if (current != null) {
             if (backupFile.exists()) backupFile.delete()
+            if (tempFile.exists()) tempFile.delete()
             return current
         }
 
@@ -107,9 +108,12 @@ class SessionStorage(context: Context) {
                 if (sessionFile.exists()) sessionFile.delete()
                 backupFile.renameTo(sessionFile)
             }
+            if (tempFile.exists()) tempFile.delete()
             return backup
         }
 
+        // An incomplete temporary write is never promoted without a verified commit.
+        if (tempFile.exists()) tempFile.delete()
         return loadLegacySession()
     }
 
