@@ -201,6 +201,7 @@ class SessionStorageTest {
         assertEquals(6, restored.activeSlot)
         assertArrayEquals(previous, restored.currentBytes)
         assertTrue("Previous snapshot should be restored as active", active.isFile)
+        assertFalse("Incomplete temporary write should be discarded", File(sessionDir, "session.tmp").exists())
     }
 
     @Test
@@ -217,7 +218,7 @@ class SessionStorageTest {
         )
         val active = File(sessionDir, "session.bin")
         val staleBackup = File(sessionDir, "session.bak")
-        active.copyTo(staleBackup, overwrite = true)
+        val staleSnapshotBytes = active.readBytes()
 
         assertTrue(
             storage.saveSession(
@@ -228,8 +229,8 @@ class SessionStorageTest {
                 currentBytes = "<root>latest</root>".toByteArray(),
             )
         )
-        // Re-introduce a stale backup to verify that a valid active snapshot wins.
-        active.copyTo(staleBackup, overwrite = true)
+        // Re-introduce the old snapshot to verify that a valid active snapshot wins.
+        staleBackup.writeBytes(staleSnapshotBytes)
         val restored = storage.loadSession()
         assertNotNull(restored)
         assertEquals("latest.xml", restored!!.filename)
