@@ -198,9 +198,14 @@ class ExportIntegrityTest {
         for (bytes in invalidXml) {
             assertTrue(runCatching { XmlTimecycleEngine(bytes) }.isFailure)
         }
+        // Build raw ZIP fixtures directly so malformed paths can reach the reader.
         fun archive(name: String): ByteArray {
             val out = java.io.ByteArrayOutputStream()
-            com.example.core.GlobalBatch.write(mapOf(name to "<root/>".toByteArray()), out)
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write("<root/>".toByteArray())
+                zip.closeEntry()
+            }
             return out.toByteArray()
         }
         val valid = archive("mods/a.xml")
