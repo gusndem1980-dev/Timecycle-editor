@@ -1,6 +1,6 @@
 package com.example
 
-import android.app.ApplicationInfo
+import android.content.pm.ApplicationInfo
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
