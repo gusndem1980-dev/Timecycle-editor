@@ -313,7 +313,7 @@ object GlobalBatch {
             path.isNotBlank() &&
                 !path.startsWith('/') &&
                 !path.contains(':') &&
-                !path.contains('\\u0000') &&
+                !path.contains(0.toChar()) &&
                 path.split('/').all { it.isNotEmpty() && it != "." && it != ".." },
         ) { "Path ZIP tidak aman: $name" }
         return path
