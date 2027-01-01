@@ -146,6 +146,98 @@ class SessionStorageTest {
     }
 
     @Test
+    fun repeatedSaves_latestCommittedSnapshotWins() {
+        val original = "<root>original</root>".toByteArray()
+        assertTrue(
+            storage.saveSession(
+                filename = "first.xml",
+                isTemplate = false,
+                activeSlot = 2,
+                originalBytes = original,
+                currentBytes = "<root>first</root>".toByteArray(),
+            )
+        )
+        assertTrue(
+            storage.saveSession(
+                filename = "second.xml",
+                isTemplate = true,
+                activeSlot = 9,
+                originalBytes = original,
+                currentBytes = "<root>second</root>".toByteArray(),
+            )
+        )
+
+        val restored = storage.loadSession()
+        assertNotNull(restored)
+        assertEquals("second.xml", restored!!.filename)
+        assertTrue(restored.isTemplate)
+        assertEquals(9, restored.activeSlot)
+        assertArrayEquals("<root>second</root>".toByteArray(), restored.currentBytes)
+        assertFalse(File(sessionDir, "session.bak").exists())
+    }
+
+    @Test
+    fun interruptedReplacement_recoversPreviousCommittedSnapshot() {
+        val original = "<root>original</root>".toByteArray()
+        val previous = "<root>last-safe-edit</root>".toByteArray()
+        assertTrue(
+            storage.saveSession(
+                filename = "safe.xml",
+                isTemplate = false,
+                activeSlot = 6,
+                originalBytes = original,
+                currentBytes = previous,
+            )
+        )
+
+        val active = File(sessionDir, "session.bin")
+        val backup = File(sessionDir, "session.bak")
+        assertTrue("Simulate old snapshot moved to backup", active.renameTo(backup))
+        File(sessionDir, "session.tmp").writeBytes(byteArrayOf(0x01, 0x02))
+
+        val restored = storage.loadSession()
+        assertNotNull(restored)
+        assertEquals("safe.xml", restored!!.filename)
+        assertEquals(6, restored.activeSlot)
+        assertArrayEquals(previous, restored.currentBytes)
+        assertTrue("Previous snapshot should be restored as active", active.isFile)
+    }
+
+    @Test
+    fun validActiveSnapshot_takesPrecedenceOverStaleBackup() {
+        val original = "<root>original</root>".toByteArray()
+        assertTrue(
+            storage.saveSession(
+                filename = "active.xml",
+                isTemplate = false,
+                activeSlot = 1,
+                originalBytes = original,
+                currentBytes = "<root>active</root>".toByteArray(),
+            )
+        )
+        val active = File(sessionDir, "session.bin")
+        val staleBackup = File(sessionDir, "session.bak")
+        active.copyTo(staleBackup, overwrite = true)
+
+        assertTrue(
+            storage.saveSession(
+                filename = "latest.xml",
+                isTemplate = false,
+                activeSlot = 10,
+                originalBytes = original,
+                currentBytes = "<root>latest</root>".toByteArray(),
+            )
+        )
+        // Re-introduce a stale backup to verify that a valid active snapshot wins.
+        active.copyTo(staleBackup, overwrite = true)
+        val restored = storage.loadSession()
+        assertNotNull(restored)
+        assertEquals("latest.xml", restored!!.filename)
+        assertArrayEquals("<root>latest</root>".toByteArray(), restored.currentBytes)
+        assertFalse(staleBackup.exists())
+    }
+
+    @Test
     fun clear_removesCurrentBackupTemporaryAndLegacyFiles() {
         assertTrue(
             storage.saveSession(
