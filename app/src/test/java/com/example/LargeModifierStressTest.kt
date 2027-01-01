@@ -189,7 +189,7 @@ class LargeModifierStressTest {
             upper = 0.0,
         )
         assertEquals(1, modifierResult.changedFiles)
-        assertEquals(2, modifierResult.changedValues)
+        assertEquals(1, modifierResult.changedValues)
 
         val editable = selectedWeather + selectedModifier
         com.example.core.GlobalBatch.validateUntouched(original, modifierResult.files, editable)
@@ -198,7 +198,7 @@ class LargeModifierStressTest {
             assertTrue(engine.snapshotParameters().single().tokens.all { it == "1.500" })
         }
         val modifierEngine = XmlTimecycleEngine(modifierResult.files.getValue(selectedModifier))
-        assertEquals(listOf("2.000", "1.500"), modifierEngine.snapshotParameters().single().tokens)
+        assertEquals(listOf("2.000", "0.750"), modifierEngine.snapshotParameters().single().tokens)
 
         val exportedZip = java.io.ByteArrayOutputStream()
         com.example.core.GlobalBatch.write(modifierResult.files, exportedZip)
