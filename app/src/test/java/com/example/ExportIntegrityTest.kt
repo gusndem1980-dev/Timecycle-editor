@@ -95,6 +95,99 @@ class ExportIntegrityTest {
     }
 
     @Test
+    fun validateExport_rejectsChangesToNonParameterTextAndComments() {
+        val original = """
+            <!-- original header -->
+            <timecycle_modifier_data version="1.000000">
+                <modifier name="test" numMods="2" userFlags="0">
+                    <fog_density>1.000 0.750</fog_density>
+                    <author>Rockstar</author>
+                    <!-- preserve this comment -->
+                </modifier>
+            </timecycle_modifier_data>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val engine = XmlTimecycleEngine(original)
+        val id = engine.snapshotParameters().first { it.tagName == "fog_density" }.id
+        assertTrue(engine.editParameterRaw(id, "2.000 0.750"))
+        val exported = engine.exportValidatedBytes()
+        XmlTimecycleEngine.validateExport(original, exported)
+
+        val changedMetadata = exported.toString(Charsets.UTF_8)
+            .replace("<author>Rockstar</author>", "<author>Changed</author>")
+            .toByteArray(Charsets.UTF_8)
+        assertTrue(
+            "Non-parameter metadata text must remain unchanged",
+            runCatching { XmlTimecycleEngine.validateExport(original, changedMetadata) }.isFailure,
+        )
+
+        val changedComment = exported.toString(Charsets.UTF_8)
+            .replace("preserve this comment", "comment was changed")
+            .toByteArray(Charsets.UTF_8)
+        assertTrue(
+            "XML comments must remain unchanged",
+            runCatching { XmlTimecycleEngine.validateExport(original, changedComment) }.isFailure,
+        )
+    }
+
+    @Test
+    fun zipWriter_rejectsUnsafeOrNonCanonicalEntryNames() {
+        val invalidNames = listOf(
+            "../a.xml",
+            "/a.xml",
+            "C:/a.xml",
+            "mods\\\\a.xml",
+            "mods//a.xml",
+            "mods/./a.xml",
+            "mods/../a.xml",
+            "mods/\u0000a.xml",
+        )
+        for (name in invalidNames) {
+            assertTrue(
+                "Unsafe ZIP entry should be rejected: $name",
+                runCatching {
+                    com.example.core.GlobalBatch.write(mapOf(name to "<root/>".toByteArray()), java.io.ByteArrayOutputStream())
+                }.isFailure,
+            )
+        }
+        val tooMany = (0..1000).associate { "mods/$it.xml" to byteArrayOf() }
+        assertTrue(
+            runCatching {
+                com.example.core.GlobalBatch.write(tooMany, java.io.ByteArrayOutputStream())
+            }.isFailure,
+        )
+    }
+
+    @Test
+    fun zipReader_rejectsDuplicatePathsAfterSeparatorNormalization() {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            listOf("mods\\\\a.xml", "mods/a.xml").forEachIndexed { index, name ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write("<root>$index</root>".toByteArray())
+                zip.closeEntry()
+            }
+        }
+        assertTrue(
+            runCatching { com.example.core.GlobalBatch.read(output.toByteArray().inputStream()) }.isFailure,
+        )
+    }
+
+    @Test
+    fun zipReader_rejectsArchivesWithTooManyEntries() {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            repeat(1001) { index ->
+                zip.putNextEntry(java.util.zip.ZipEntry("file_$index.xml"))
+                zip.write(byteArrayOf())
+                zip.closeEntry()
+            }
+        }
+        assertTrue(
+            runCatching { com.example.core.GlobalBatch.read(output.toByteArray().inputStream()) }.isFailure,
+        )
+    }
+
+    @Test
     fun corruptedInputs_rejectMalformedXmlAndUnsafeZipEntries() {
         val invalidXml = listOf(
             "<timecycle_modifier_data><modifier>".toByteArray(),
