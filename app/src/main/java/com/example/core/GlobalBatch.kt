@@ -43,38 +43,31 @@ object GlobalBatch {
         var count = 0
         ZipInputStream(input).use { zip ->
             while (true) {
-                val e = zip.nextEntry ?: break
-                require(++count <= 1000) { "Terlalu banyak entri ZIP" }
-                val entryName = e.name
-                // Skip macOS metadata noise
-                if (!e.isDirectory && !entryName.startsWith("__MACOSX/") && !entryName.endsWith(".DS_Store")) {
-                    val normalizedName = entryName.replace('\\', '/')
-                    require(
-                        !normalizedName.startsWith('/') &&
-                            normalizedName.split('/').none { it == ".." || it == "." } &&
-                            !normalizedName.contains(':'),
-                    ) { "Path ZIP tidak aman: $entryName" }
-                    val b = ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
+                val entry = zip.nextEntry ?: break
+                require(++count <= MAX_ARCHIVE_ENTRIES) { "Terlalu banyak entri ZIP" }
+                val normalizedName = validateEntryName(entry.name, entry.isDirectory)
+                val skipMetadata = entry.isDirectory ||
+                    normalizedName.startsWith("__MACOSX/") ||
+                    normalizedName.endsWith(".DS_Store")
+                val buffer = ByteArray(8192)
+                if (skipMetadata) {
                     while (true) {
-                        val n = zip.read(buf)
+                        val n = zip.read(buffer)
                         if (n < 0) break
                         total += n
-                        require(total <= 96L * 1024 * 1024) { "ZIP terlalu besar" }
-                        b.write(buf, 0, n)
+                        require(total <= MAX_ARCHIVE_BYTES) { "ZIP terlalu besar setelah ekstraksi" }
                     }
-                    // Reject ambiguous duplicate file paths.
+                } else {
+                    val bytes = ByteArrayOutputStream()
+                    while (true) {
+                        val n = zip.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        require(total <= MAX_ARCHIVE_BYTES) { "ZIP terlalu besar setelah ekstraksi" }
+                        bytes.write(buffer, 0, n)
+                    }
                     require(!out.containsKey(normalizedName)) { "Entri ZIP duplikat: $normalizedName" }
-                    out[normalizedName] = b.toByteArray()
-                }
-                else {
-                    val buf = ByteArray(8192)
-                    while (true) {
-                        val n = zip.read(buf)
-                        if (n < 0) break
-                        total += n
-                        require(total <= 96L * 1024 * 1024) { "ZIP terlalu besar setelah ekstraksi" }
-                    }
+                    out[normalizedName] = bytes.toByteArray()
                 }
                 zip.closeEntry()
             }
@@ -259,24 +252,31 @@ object GlobalBatch {
     }
 
     fun validateArchive(expected: Map<String, ByteArray>, input: InputStream) {
+        require(expected.size <= MAX_ARCHIVE_ENTRIES) { "Terlalu banyak entri ZIP" }
+        var total = 0L
         val verified = mutableSetOf<String>()
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                require(verified.add(entry.name)) { "Entri ZIP duplikat: ${entry.name}" }
-                val bytes = expected[entry.name] ?: error("Entri ZIP tidak dikenal: ${entry.name}")
+                require(!entry.isDirectory) { "Entri direktori tidak diharapkan: ${entry.name}" }
+                val name = validateEntryName(entry.name)
+                require(name == entry.name) { "Nama entri ZIP tidak kanonis: ${entry.name}" }
+                require(verified.add(name)) { "Entri ZIP duplikat: $name" }
+                val bytes = expected[name] ?: error("Entri ZIP tidak dikenal: $name")
                 val buffer = ByteArray(8192)
                 var offset = 0
                 while (true) {
                     val n = zip.read(buffer)
                     if (n < 0) break
-                    require(n <= bytes.size - offset) { "Ukuran entri ZIP berubah: ${entry.name}" }
+                    total += n
+                    require(total <= MAX_ARCHIVE_BYTES) { "Arsip ZIP terlalu besar setelah ekstraksi" }
+                    require(n <= bytes.size - offset) { "Ukuran entri ZIP berubah: $name" }
                     for (i in 0 until n) require(buffer[i] == bytes[offset + i]) {
-                        "Isi entri ZIP berubah: ${entry.name}"
+                        "Isi entri ZIP berubah: $name"
                     }
                     offset += n
                 }
-                require(offset == bytes.size) { "Ukuran entri ZIP berubah: ${entry.name}" }
+                require(offset == bytes.size) { "Ukuran entri ZIP berubah: $name" }
                 zip.closeEntry()
             }
         }
@@ -284,12 +284,42 @@ object GlobalBatch {
     }
 
     fun write(files: Map<String, ByteArray>, output: OutputStream) {
-        ZipOutputStream(output).use { z ->
-            files.forEach { (n, b) ->
-                z.putNextEntry(ZipEntry(n))
-                z.write(b)
-                z.closeEntry()
+        require(files.size <= MAX_ARCHIVE_ENTRIES) { "Terlalu banyak entri ZIP" }
+        var total = 0L
+        val names = HashSet<String>()
+        files.forEach { (name, bytes) ->
+            val canonicalName = validateEntryName(name)
+            require(canonicalName == name) { "Nama entri ZIP tidak kanonis: $name" }
+            require(names.add(canonicalName)) { "Entri ZIP duplikat: $canonicalName" }
+            total += bytes.size
+            require(total <= MAX_ARCHIVE_BYTES) { "Arsip ZIP terlalu besar" }
+        }
+        ZipOutputStream(output).use { zip ->
+            files.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
             }
         }
     }
+
+    private fun validateEntryName(name: String, isDirectory: Boolean = false): String {
+        require(name.isNotBlank() && name.length <= MAX_ENTRY_NAME_LENGTH) {
+            "Nama entri ZIP kosong atau terlalu panjang."
+        }
+        val normalized = name.replace('\\', '/')
+        val path = if (isDirectory) normalized.removeSuffix("/") else normalized
+        require(
+            path.isNotBlank() &&
+                !path.startsWith('/') &&
+                !path.contains(':') &&
+                !path.contains('\\u0000') &&
+                path.split('/').all { it.isNotEmpty() && it != "." && it != ".." },
+        ) { "Path ZIP tidak aman: $name" }
+        return path
+    }
+
+    private const val MAX_ARCHIVE_ENTRIES = 1000
+    private const val MAX_ARCHIVE_BYTES = 96L * 1024 * 1024
+    private const val MAX_ENTRY_NAME_LENGTH = 1024
 }
