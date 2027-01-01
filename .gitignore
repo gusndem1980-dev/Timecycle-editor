@@ -31,3 +31,7 @@ keystore.properties
 key.properties
 signing.properties
 *service-account*.json
+
+# Local exported signing text (never commit)
+*keystore*password*.txt
+*keystore*base64*.txt
