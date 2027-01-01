@@ -1641,10 +1641,21 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun persistSession(): Unit = synchronized(sessionPersistLock) {
-        val e = engine ?: return@synchronized
+    /**
+     * Flush the debounced session snapshot when the activity leaves the foreground.
+     * This bypasses the debounce so recent edits are queued for durable storage promptly.
+     */
+    fun flushSessionNow() {
+        sessionPersistJob?.cancel()
+        sessionPersistJob = viewModelScope.launch(Dispatchers.IO) {
+            persistSession()
+        }
+    }
+
+    private fun persistSession(): Boolean = synchronized(sessionPersistLock) {
+        val e = engine ?: return@synchronized true
         val state = _uiState.value
-        runCatching {
+        val saved = runCatching {
             sessionStorage.saveSession(
                 filename = state.filename,
                 isTemplate = state.isTemplate,
@@ -1652,7 +1663,14 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 originalBytes = e.originalBytes,
                 currentBytes = e.exportBytes(),
             )
+        }.getOrDefault(false)
+
+        if (!saved) {
+            _uiState.update {
+                it.copy(statusMessage = "Gagal menyimpan sesi pemulihan. Periksa ruang penyimpanan perangkat.")
+            }
         }
+        saved
     }
 
     override fun onCleared() {
