@@ -124,7 +124,7 @@ class LargeModifierStressTest {
                         <timecycle_keyframe_data version="1.000000">
                             <cycle name="DEFAULT">
                                 <region name="EXTRASUNNY">
-                                    <light_dir_mult>\${List(13) { "1.000" }.joinToString(" ")}</light_dir_mult>
+                                    <light_dir_mult>${List(13) { "1.000" }.joinToString(" ")}</light_dir_mult>
                                 </region>
                             </cycle>
                         </timecycle_keyframe_data>
@@ -137,7 +137,7 @@ class LargeModifierStressTest {
                         </timecycle_modifier_data>
                     """.trimIndent()
                 }
-                put("timecycle/\${target.filename}", xml.toByteArray(Charsets.UTF_8))
+                put("timecycle/${target.filename}", xml.toByteArray(Charsets.UTF_8))
             }
             put("timecycle/readme.txt", "Keep this non-XML file unchanged.".toByteArray())
             put("timecycle/metadata.bin", byteArrayOf(0, 1, 2, 3, -1))
