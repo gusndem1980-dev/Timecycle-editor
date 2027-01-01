@@ -140,6 +140,11 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(if (language.isEmpty()) newBase else newBase.createConfigurationContext(config))
     }
 
+    override fun onStop() {
+        viewModel.flushSessionNow()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
