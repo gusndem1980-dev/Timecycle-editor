@@ -116,6 +116,102 @@ class LargeModifierStressTest {
     }
 
     @Test
+    fun fullTargetSet_21XmlZipRoundTripAndSelectiveEditsPreserveUntouchedFiles() {
+        val files = buildMap {
+            for (target in com.example.core.TargetFileCatalog.ALL_TARGETS) {
+                val xml = when (target.kind) {
+                    com.example.core.TargetFileCatalog.TargetKind.WEATHER -> """
+                        <timecycle_keyframe_data version="1.000000">
+                            <cycle name="DEFAULT">
+                                <region name="EXTRASUNNY">
+                                    <light_dir_mult>\${List(13) { "1.000" }.joinToString(" ")}</light_dir_mult>
+                                </region>
+                            </cycle>
+                        </timecycle_keyframe_data>
+                    """.trimIndent()
+                    com.example.core.TargetFileCatalog.TargetKind.MODIFIER -> """
+                        <timecycle_modifier_data version="1.000000">
+                            <modifier name="test" numMods="2" userFlags="0">
+                                <light_dir_mult>1.000 0.750</light_dir_mult>
+                            </modifier>
+                        </timecycle_modifier_data>
+                    """.trimIndent()
+                }
+                put("timecycle/\${target.filename}", xml.toByteArray(Charsets.UTF_8))
+            }
+            put("timecycle/readme.txt", "Keep this non-XML file unchanged.".toByteArray())
+            put("timecycle/metadata.bin", byteArrayOf(0, 1, 2, 3, -1))
+        }
+        val original = files.mapValues { it.value.copyOf() }
+        val xmlPaths = files.keys.filter { it.endsWith(".xml", true) }
+        assertEquals(21, xmlPaths.size)
+        val coverage = com.example.core.TargetFileCatalog.computeCoverage(xmlPaths)
+        assertTrue("All 17 Weather and 4 Modifier targets must be present", coverage.isComplete)
+        assertEquals(17, coverage.weatherMatched)
+        assertEquals(4, coverage.modifierMatched)
+
+        val importedZip = java.io.ByteArrayOutputStream()
+        com.example.core.GlobalBatch.write(files, importedZip)
+        val imported = com.example.core.GlobalBatch.read(importedZip.toByteArray().inputStream())
+        assertEquals(files.keys, imported.keys)
+        for ((name, bytes) in files) assertArrayEquals("Import changed $name", bytes, imported.getValue(name))
+
+        val selectedWeather = xmlPaths.filter {
+            com.example.core.TargetFileCatalog.classifyByName(it) ==
+                com.example.core.TargetFileCatalog.TargetKind.WEATHER
+        }.take(2).toSet()
+        val selectedModifier = xmlPaths.first {
+            com.example.core.TargetFileCatalog.classifyByName(it) ==
+                com.example.core.TargetFileCatalog.TargetKind.MODIFIER
+        }
+        val weatherResult = com.example.core.GlobalBatch.apply(
+            files = imported,
+            names = selectedWeather,
+            tags = setOf("light_dir_mult"),
+            scope = "Weather",
+            group = "",
+            slot = null,
+            op = "Multiply",
+            value = 1.5,
+            upper = 0.0,
+        )
+        assertEquals(2, weatherResult.changedFiles)
+        assertEquals(26, weatherResult.changedValues)
+        val modifierResult = com.example.core.GlobalBatch.apply(
+            files = weatherResult.files,
+            names = setOf(selectedModifier),
+            tags = setOf("light_dir_mult"),
+            scope = "Modifier",
+            group = "",
+            slot = null,
+            op = "Multiply",
+            value = 2.0,
+            upper = 0.0,
+        )
+        assertEquals(1, modifierResult.changedFiles)
+        assertEquals(2, modifierResult.changedValues)
+
+        val editable = selectedWeather + selectedModifier
+        com.example.core.GlobalBatch.validateUntouched(original, modifierResult.files, editable)
+        for (name in selectedWeather) {
+            val engine = XmlTimecycleEngine(modifierResult.files.getValue(name))
+            assertTrue(engine.snapshotParameters().single().tokens.all { it == "1.500" })
+        }
+        val modifierEngine = XmlTimecycleEngine(modifierResult.files.getValue(selectedModifier))
+        assertEquals(listOf("2.000", "1.500"), modifierEngine.snapshotParameters().single().tokens)
+
+        val exportedZip = java.io.ByteArrayOutputStream()
+        com.example.core.GlobalBatch.write(modifierResult.files, exportedZip)
+        com.example.core.GlobalBatch.validateArchive(modifierResult.files, exportedZip.toByteArray().inputStream())
+        val restored = com.example.core.GlobalBatch.read(exportedZip.toByteArray().inputStream())
+        assertEquals(original.keys, restored.keys)
+        for ((name, bytes) in modifierResult.files) {
+            assertArrayEquals("Export changed $name", bytes, restored.getValue(name))
+        }
+        assertTrue(com.example.core.TargetFileCatalog.computeCoverage(restored.keys).isComplete)
+    }
+
+    @Test
     fun repeatedEditing_invalidatesExportCacheAndPreservesHistory() {
         val xml = buildString {
             append("<timecycle_modifier_data>")
