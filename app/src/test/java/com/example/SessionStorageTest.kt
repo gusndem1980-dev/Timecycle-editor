@@ -94,6 +94,27 @@ class SessionStorageTest {
     }
 
     @Test
+    fun checksumMismatch_rejectsModifiedSnapshot() {
+        assertTrue(
+            storage.saveSession(
+                filename = "checksum.xml",
+                isTemplate = false,
+                activeSlot = 8,
+                originalBytes = "<root>original</root>".toByteArray(),
+                currentBytes = "<root>edited</root>".toByteArray(),
+            )
+        )
+
+        val active = File(sessionDir, "session.bin")
+        val bytes = active.readBytes()
+        // The first payload byte follows the 8-byte header and 4-byte filename length.
+        bytes[12] = (bytes[12].toInt() xor 0x01).toByte()
+        active.writeBytes(bytes)
+
+        assertNull(storage.loadSession())
+    }
+
+    @Test
     fun legacySession_isLoadedAndMigratedToAtomicSnapshot() {
         sessionDir.mkdirs()
         val original = "<root>before</root>".toByteArray()
