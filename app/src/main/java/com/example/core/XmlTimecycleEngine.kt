@@ -690,23 +690,51 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
             val after = XmlTimecycleEngine(exported)
             require(before.rootTagName == after.rootTagName) { "Root XML berubah." }
             require(before.groupNames == after.groupNames) { "Struktur grup XML berubah." }
-            fun verifyStructure(a: org.w3c.dom.Element, b: org.w3c.dom.Element) {
-                require(a.tagName == b.tagName) { "Elemen XML berubah: ${a.tagName}" }
-                require(a.attributes.length == b.attributes.length) { "Jumlah atribut berubah: ${a.tagName}" }
-                for (i in 0 until a.attributes.length) {
-                    val attr = a.attributes.item(i)
-                    require(b.hasAttribute(attr.nodeName) && b.getAttribute(attr.nodeName) == attr.nodeValue) {
-                        "Atribut XML berubah: ${attr.nodeName}"
+            // Preserve the complete XML node tree, not only element names and attributes.
+            // Text is allowed to change only inside parameter elements that the editor owns.
+            val editableElements = before.paramList.map { it.element }.toSet()
+            fun verifyNode(a: org.w3c.dom.Node, b: org.w3c.dom.Node) {
+                require(a.nodeType == b.nodeType && a.nodeName == b.nodeName) {
+                    "Tipe atau urutan node XML berubah: ${a.nodeName}"
+                }
+                when (a.nodeType) {
+                    org.w3c.dom.Node.ELEMENT_NODE -> {
+                        val ae = a as org.w3c.dom.Element
+                        val be = b as org.w3c.dom.Element
+                        require(ae.attributes.length == be.attributes.length) {
+                            "Jumlah atribut berubah: ${ae.tagName}"
+                        }
+                        for (i in 0 until ae.attributes.length) {
+                            val attr = ae.attributes.item(i)
+                            require(be.hasAttribute(attr.nodeName) && be.getAttribute(attr.nodeName) == attr.nodeValue) {
+                                "Atribut XML berubah: ${attr.nodeName}"
+                            }
+                        }
+                    }
+                    org.w3c.dom.Node.TEXT_NODE,
+                    org.w3c.dom.Node.CDATA_SECTION_NODE -> {
+                        val parent = a.parentNode as? org.w3c.dom.Element
+                        if (parent !in editableElements) {
+                            require(a.nodeValue == b.nodeValue) {
+                                "Konten XML non-parameter berubah pada ${parent?.tagName ?: a.nodeName}."
+                            }
+                        }
+                    }
+                    org.w3c.dom.Node.COMMENT_NODE -> require(a.nodeValue == b.nodeValue) {
+                        "Komentar XML berubah."
+                    }
+                    org.w3c.dom.Node.PROCESSING_INSTRUCTION_NODE -> {
+                        require(a.nodeValue == b.nodeValue) { "Processing instruction XML berubah." }
                     }
                 }
-                fun children(e: org.w3c.dom.Element): List<org.w3c.dom.Element> =
-                    (0 until e.childNodes.length).mapNotNull { e.childNodes.item(it) as? org.w3c.dom.Element }
-                val ac = children(a)
-                val bc = children(b)
-                require(ac.size == bc.size) { "Jumlah elemen berubah: ${a.tagName}" }
-                for (i in ac.indices) verifyStructure(ac[i], bc[i])
+                require(a.childNodes.length == b.childNodes.length) {
+                    "Jumlah node anak berubah: ${a.nodeName}"
+                }
+                for (i in 0 until a.childNodes.length) {
+                    verifyNode(a.childNodes.item(i), b.childNodes.item(i))
+                }
             }
-            verifyStructure(before.document.documentElement, after.document.documentElement)
+            verifyNode(before.document, after.document)
             val expected = before.snapshotParameters().associateBy { it.id }
             val actual = after.snapshotParameters().associateBy { it.id }
             require(expected.keys == actual.keys) { "Identitas parameter XML berubah." }
