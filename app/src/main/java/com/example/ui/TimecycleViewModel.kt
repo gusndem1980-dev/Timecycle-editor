@@ -16,6 +16,7 @@ import com.example.core.GlobalBatch
 import com.example.core.GtaTimeSlots
 import com.example.core.ParamEdit
 import com.example.core.ParameterCategory
+import com.example.core.ParameterEncyclopedia
 import com.example.core.ParameterItem
 import com.example.core.PresetGradingEngine
 import com.example.core.PreviewSceneState
@@ -113,7 +114,10 @@ data class TimecycleUiState(
                 (selectedGroup == ALL_GROUPS || p.group == selectedGroup) &&
                     (selectedCategory == ParameterCategory.ALL || p.category == selectedCategory) &&
                     (!onlyModified || p.isModified) &&
-                    (q.isEmpty() || p.tagName.contains(q, ignoreCase = true) || p.group.contains(q, ignoreCase = true))
+                    (q.isEmpty() || p.tagName.contains(q, ignoreCase = true) || p.group.contains(q, ignoreCase = true) ||
+                        ParameterEncyclopedia.lookup(p.tagName)?.let { exp ->
+                            exp.english.contains(q, ignoreCase = true) || exp.indonesian.contains(q, ignoreCase = true)
+                        } == true)
             }
         }
 

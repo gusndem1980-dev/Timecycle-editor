@@ -96,6 +96,12 @@ fun ParameterEditSheet(
                     Text(parameter.category.localizedLabel())
                     Text(parameter.group)
                     Text(if (english) "Values: ${parameter.slotCount}" else "Jumlah nilai: ${parameter.slotCount}")
+                    explanation?.range?.let { range ->
+                        Text(
+                            text = if (english) "Typical range: $range" else "Rentang umum: $range",
+                            color = TextSecondary,
+                        )
+                    }
                     Text(if (explanation == null) {
                         if (english) "Specific function is not verified. Change cautiously and test in game."
                         else "Fungsi spesifik belum terverifikasi. Ubah secara hati-hati dan uji di game."

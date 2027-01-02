@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.GtaTimeSlots
 import com.example.core.ParameterCategory
+import com.example.core.ParameterEncyclopedia
 import com.example.core.ParameterItem
 import com.example.ui.TimecycleUiState
 import com.example.ui.theme.CoralAlert
@@ -262,6 +264,8 @@ private fun ParameterRowCard(
     onEdit: () -> Unit,
 ) {
     val slotChanged = param.isSlotModified(activeSlotIndex)
+    val english = LocalConfiguration.current.locales[0].language == "en"
+    val explanation = ParameterEncyclopedia.lookup(param.tagName)
     val borderColor by animateColorAsState(
         targetValue = when {
             isSelected -> SunsetAmber
@@ -336,6 +340,15 @@ private fun ParameterRowCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
+                if (explanation != null) {
+                    Text(
+                        text = if (english) explanation.english else explanation.indonesian,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             if (slotChanged) {
