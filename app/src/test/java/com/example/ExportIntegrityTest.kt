@@ -224,4 +224,21 @@ class ExportIntegrityTest {
             }.isFailure)
         }
     }
+
+    @Test
+    fun secureXmlFactory_rejectsDoctypeAndExternalEntities() {
+        val factory = com.example.core.secureTimecycleDocumentBuilderFactory()
+        assertTrue(factory.getFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING))
+        assertTrue(factory.getFeature("http://apache.org/xml/features/disallow-doctype-decl"))
+        assertFalse(factory.getFeature("http://xml.org/sax/features/external-general-entities"))
+        assertFalse(factory.getFeature("http://xml.org/sax/features/external-parameter-entities"))
+        assertFalse(factory.isXIncludeAware)
+        assertFalse(factory.isExpandEntityReferences)
+
+        val malicious = "<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><root>&x;</root>"
+            .toByteArray(Charsets.UTF_8)
+        assertTrue(runCatching {
+            factory.newDocumentBuilder().parse(malicious.inputStream())
+        }.isFailure)
+    }
 }
