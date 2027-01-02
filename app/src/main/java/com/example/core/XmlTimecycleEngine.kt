@@ -23,8 +23,6 @@ internal fun secureTimecycleDocumentBuilderFactory(): DocumentBuilderFactory =
         setFeature("http://xml.org/sax/features/external-parameter-entities", false)
         isXIncludeAware = false
         isExpandEntityReferences = false
-        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
-        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
     }
 
 class XmlTimecycleEngine(val originalBytes: ByteArray) {
@@ -648,8 +646,6 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         val out = ByteArrayOutputStream()
         val transformerFactory = TransformerFactory.newInstance().apply {
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "")
         }
         val transformer = transformerFactory.newTransformer().apply {
             setOutputProperty(OutputKeys.ENCODING, "UTF-8")
