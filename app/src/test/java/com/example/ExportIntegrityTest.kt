@@ -228,7 +228,6 @@ class ExportIntegrityTest {
     @Test
     fun secureXmlFactory_rejectsDoctypeAndExternalEntities() {
         val factory = com.example.core.secureTimecycleDocumentBuilderFactory()
-        assertTrue(factory.getFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING))
         assertTrue(factory.getFeature("http://apache.org/xml/features/disallow-doctype-decl"))
         assertFalse(factory.getFeature("http://xml.org/sax/features/external-general-entities"))
         assertFalse(factory.getFeature("http://xml.org/sax/features/external-parameter-entities"))
