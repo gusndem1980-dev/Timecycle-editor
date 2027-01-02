@@ -472,7 +472,17 @@ object ParameterEncyclopedia {
         "wind_speed_mult" to ParameterExplanation("Global wind speed multiplier (trees, cloth, particles).", "Pengali kecepatan angin (Lainnya): Kontrol cuaca atau pengaturan adegan lainnya.", range = "0.0 - 5.0"),
     )
 
-    fun lookup(tag: String): ParameterExplanation? = entries[tag.lowercase()]
+    /**
+     * Public-facing encyclopedia copy intentionally stays minimal. Detailed internal
+     * notes remain available to maintainers, while the UI only exposes a neutral label.
+     */
+    fun lookup(tag: String): ParameterExplanation? {
+        val entry = entries[tag.lowercase()] ?: return null
+        return entry.copy(
+            english = "Technical parameter.",
+            indonesian = "Parameter teknis.",
+        )
+    }
 
     private val enChannelPrefix = Regex("^(?:Red|Green|Blue|Alpha) channel of (.+)$")
     private val idChannelPrefix = Regex("^Kanal (?:merah|hijau|biru|alpha) (?:dari )?(.+)$")
@@ -485,14 +495,12 @@ object ParameterEncyclopedia {
     fun lookupColor(baseName: String, sampleTag: String? = null): ParameterExplanation? {
         val candidates = listOf(baseName, sampleTag, "${baseName}_r", "${baseName}_red")
         val base = candidates.firstNotNullOfOrNull { tag -> tag?.let { lookup(it) } } ?: return null
-        val english = enChannelPrefix.replace(base.english) { m ->
-            "RGB colour: " + m.groupValues[1].replaceFirstChar { it.uppercase() }
-        }
-        val indonesian = idChannelPrefix.replace(base.indonesian) { m ->
-            "Warna RGB: " + m.groupValues[1]
-        }
-        if (english == base.english && indonesian == base.indonesian) return base
-        return base.copy(english = english, indonesian = indonesian)
+        // Keep colour encyclopedia hints deliberately brief as well; do not expose
+        // the underlying channel purpose or visual effect in the public UI.
+        return base.copy(
+            english = "Colour group.",
+            indonesian = "Kelompok warna.",
+        )
     }
 
     val size: Int get() = entries.size
