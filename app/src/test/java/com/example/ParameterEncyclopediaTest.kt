@@ -9,7 +9,7 @@ import org.junit.Test
 
 class ParameterEncyclopediaTest {
     @Test
-    fun parameterDescriptionsAreMinimal() {
+    fun parameterDescriptionsProvideSpecificMeanings() {
         val explanation = ParameterEncyclopedia.lookup("fog_density")
         assertNotNull(explanation)
         assertEquals("Thickness/opacity of distance fog.", explanation!!.english)
@@ -17,7 +17,7 @@ class ParameterEncyclopediaTest {
     }
 
     @Test
-    fun colorDescriptionsAreMinimal() {
+    fun colorDescriptionsProvideSpecificMeanings() {
         val explanation = ParameterEncyclopedia.lookupColor("sky_zenith_col")
         assertNotNull(explanation)
         assertEquals("Colour at the sky zenith (the point directly overhead).", explanation!!.english)
@@ -71,6 +71,6 @@ class ParameterEncyclopediaTest {
     fun nonGradingPostFxIsKeptSeparate() {
         val explanation = ParameterEncyclopedia.lookup("postfx_noise")
         assertNotNull(explanation)
-        assertEquals("Post-processing parameter.", explanation!!.english)
+        assertEquals("Film grain / screen noise intensity.", explanation!!.english)
     }
 }
