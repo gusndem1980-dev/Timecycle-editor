@@ -29,7 +29,7 @@ object PresetGradingEngine {
         val cloudStrengthMult: Double,
         val artificialExtMult: Double,
         val exposureOffset: Double,
-        val desaturationMult: Double, // GTA V real tag: postfx_desaturation (lower = less saturated, higher = richer)
+        val desaturationMult: Double, // GTA V postfx_desaturation: 0 = full color, 1 = grayscale. Higher mult = richer color.
         val bloomMult: Double,
         val correctColTint: Triple<Double, Double, Double>,
         val shiftColTint: Triple<Double, Double, Double>,
@@ -162,6 +162,31 @@ object PresetGradingEngine {
             shiftColTint = Triple(1.03, 0.98, 0.94),
         ),
         GradeProfile(
+            id = "extrasunny",
+            title = "EXTRASUNNY",
+            subtitle = "Golden Hour",
+            sourceNote = "Grade non-destruktif suasana cerah ekstrem",
+            accentHex = 0xFFFBBF24L,
+            zenithTint = Triple(0.92, 1.00, 1.12),
+            azimuthTint = Triple(1.06, 1.00, 0.96),
+            sunTint = Triple(1.12, 0.98, 0.84),
+            cloudTint = Triple(1.04, 1.00, 0.96),
+            fogTint = Triple(1.00, 1.00, 1.04),
+            lightDirTint = Triple(1.08, 0.99, 0.90),
+            ambientTint = Triple(0.94, 1.00, 1.08),
+            waterTint = Triple(0.90, 1.02, 1.10),
+            lightDirMult = 1.10,
+            sunHdrMult = 1.12,
+            fogDensityMult = 0.85,
+            cloudStrengthMult = 0.95,
+            artificialExtMult = 1.10,
+            exposureOffset = 0.08,
+            desaturationMult = 1.06,
+            bloomMult = 1.18,
+            correctColTint = Triple(1.03, 1.00, 0.96),
+            shiftColTint = Triple(1.04, 0.99, 0.94),
+        ),
+        GradeProfile(
             id = "clear_neon",
             title = "Neon Night",
             subtitle = "Twilight Vice",
@@ -185,6 +210,31 @@ object PresetGradingEngine {
             bloomMult = 1.45,
             correctColTint = Triple(1.06, 0.94, 1.12),
             shiftColTint = Triple(1.10, 0.92, 1.14),
+        ),
+        GradeProfile(
+            id = "foggy_coast",
+            title = "FOGGY_COAST",
+            subtitle = "Kabut Pesisir",
+            sourceNote = "Grade non-destruktif suasana kabut pesisir",
+            accentHex = 0xFF94A3B8L,
+            zenithTint = Triple(0.90, 1.00, 1.08),
+            azimuthTint = Triple(0.96, 1.00, 1.04),
+            sunTint = Triple(0.98, 1.00, 1.04),
+            cloudTint = Triple(1.02, 1.02, 1.04),
+            fogTint = Triple(0.96, 1.02, 1.10),
+            lightDirTint = Triple(0.98, 1.00, 1.06),
+            ambientTint = Triple(0.94, 1.02, 1.10),
+            waterTint = Triple(0.90, 1.02, 1.10),
+            lightDirMult = 0.94,
+            sunHdrMult = 0.92,
+            fogDensityMult = 1.35,
+            cloudStrengthMult = 1.15,
+            artificialExtMult = 1.05,
+            exposureOffset = -0.04,
+            desaturationMult = 0.90,
+            bloomMult = 0.95,
+            correctColTint = Triple(0.98, 1.00, 1.04),
+            shiftColTint = Triple(0.98, 1.00, 1.04),
         ),
     )
 
@@ -332,7 +382,10 @@ object PresetGradingEngine {
             "light_artificial_ext_down_intensity", "light_artificial_ext_up_intensity", "light_artificial_ext_mult" ->
                 if (orig > 0.0) (orig * p.artificialExtMult).coerceAtLeast(0.0) else orig
             "postfx_exposure" -> (orig + p.exposureOffset).coerceIn(-4.0, 4.0)
-            "postfx_desaturation", "postfx_saturation" ->
+            // Higher postfx_desaturation means less color, so richer profiles divide it.
+            "postfx_desaturation" ->
+                if (orig > 0.0) (orig / p.desaturationMult).coerceIn(0.0, 2.5) else orig
+            "postfx_saturation" ->
                 if (orig > 0.0) (orig * p.desaturationMult).coerceIn(0.0, 2.5) else orig
             "postfx_intensity_bloom" ->
                 if (orig > 0.0) (orig * p.bloomMult).coerceAtLeast(0.0) else orig

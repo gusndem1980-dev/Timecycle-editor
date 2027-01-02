@@ -591,7 +591,9 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         }
         val exposure = sampleFloat(listOf("postfx_exposure", "exposure"), 0.0f).coerceIn(-1.5f, 1.5f)
         val contrast = sampleFloat(listOf("postfx_correct_contrast", "contrast"), 1.0f).coerceIn(0.6f, 1.6f)
-        val saturation = sampleFloat(listOf("postfx_desaturation", "postfx_saturation", "saturation"), 1.0f).coerceIn(0.2f, 2.0f)
+        val rawSaturation = sampleFloat(listOf("postfx_saturation", "saturation"), 1.0f)
+        val rawDesaturation = sampleFloat(listOf("postfx_desaturation"), 0.0f)
+        val saturation = (rawSaturation * (1f - rawDesaturation.coerceIn(0f, 1f))).coerceIn(0.2f, 2.0f)
         val bloom = sampleFloat(listOf("postfx_intensity_bloom", "bloom_intensity", "bloom"), 0.55f).coerceIn(0f, 1.8f)
         val rawStreet = sampleFloat(
             listOf("light_artificial_ext_down_intensity", "light_artificial_ext_up_intensity", "light_artificial_ext_mult", "emissive_mult"),

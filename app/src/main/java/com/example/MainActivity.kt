@@ -303,7 +303,15 @@ fun TimecycleLabApp(viewModel: TimecycleViewModel) {
                         onOpenBatch = { viewModel.openBatchSheet() },
                         onUndo = { viewModel.undo() },
                         onRedo = { viewModel.redo() },
+                        statusBarPadding = false,
                     )
+                    val showSelectors = state.selectedTab != StudioTab.WORKSPACE
+                    if (showSelectors && state.rootTagName == "timecycle_modifier_data") {
+                        ModifierSelector(state, viewModel::selectGroup)
+                    }
+                    if (showSelectors && state.groupNames.count { it.contains("region: ", ignoreCase = true) } > 1) {
+                        RegionSelector(state = state, onSelect = viewModel::selectGroup)
+                    }
                     AnimatedTabContent(
                         state = state,
                         viewModel = viewModel,
@@ -587,11 +595,12 @@ private fun StudioTopBar(
     onOpenBatch: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    statusBarPadding: Boolean = true,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .then(if (statusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
     ) {
         Row(

@@ -186,7 +186,21 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         val to = if (redo) workspaceUndo else workspaceRedo
         val entry = from.peekFirst() ?: return false
         flushActiveEngineToWorkspace()
-        if (!workspaceMatches(if (redo) entry.before else entry.after)) return false
+        if (!workspaceMatches(if (redo) entry.before else entry.after)) {
+            // History no longer matches the files (for example after an unrecorded change).
+            // Drop stale entries so the undo and redo buttons reflect real state.
+            workspaceUndo.clear()
+            workspaceRedo.clear()
+            _uiState.update {
+                it.copy(
+                    canUndo = engine?.canUndo() == true,
+                    canRedo = engine?.canRedo() == true,
+                    undoLabel = engine?.undoLabel(),
+                    redoLabel = engine?.redoLabel(),
+                )
+            }
+            return false
+        }
         val target = if (redo) entry.after else entry.before
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -490,6 +504,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             flushActiveEngineToWorkspace()
+            val before = workspaceCurrentBytes.toMap()
             val result = withContext(Dispatchers.Default) {
                 GlobalBatch.applyPreset(
                     currentFiles = workspaceCurrentBytes,
@@ -503,6 +518,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             }
             workspaceCurrentBytes.clear()
             workspaceCurrentBytes.putAll(result.files)
+            recordWorkspaceBatch(before, result.files.keys)
             for (path in targets) {
                 val orig = workspaceOriginalBytes[path]
                 val cur = workspaceCurrentBytes[path]
@@ -629,7 +645,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                     return@onSuccess
                 }
                 // Multiple files (or single XML file)
-                val xmlItems = items.filter { !it.second.endsWith(".rpf", true) && !it.second.endsWith(".zip", true) }
+                val xmlItems = items.filter { !it.second.endsWith(".rpf", true) }
                 if (xmlItems.isEmpty()) {
                     _uiState.update { it.copy(isLoading = false, errorMessage = "Tidak ada file XML valid yang dipilih.") }
                     return@onSuccess
@@ -667,12 +683,35 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                         persistSession()
                     }
                 } else {
-                    // Multi-select XML import into workspace (e.g. 21 target files!)
-                    val entryMap = LinkedHashMap<String, ByteArray>()
-                    for ((_, name, bytes) in xmlItems) {
-                        entryMap[name] = bytes
+                    // Multi-select XML and/or ZIP import into workspace (e.g. 21 target files!)
+                    val merged = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val entryMap = LinkedHashMap<String, ByteArray>()
+                            var firstZipName: String? = null
+                            for ((_, name, bytes) in xmlItems) {
+                                if (name.endsWith(".zip", true) || looksLikeZip(bytes)) {
+                                    if (firstZipName == null) firstZipName = name
+                                    val entries = GlobalBatch.read(bytes.inputStream())
+                                    for ((path, data) in entries) {
+                                        require(!entryMap.containsKey(path)) { "Duplicate import filename: $path" }
+                                        entryMap[path] = data
+                                    }
+                                } else {
+                                    require(!entryMap.containsKey(name)) { "Duplicate import filename: $name" }
+                                    entryMap[name] = bytes
+                                }
+                            }
+                            entryMap to firstZipName
+                        }
                     }
-                    loadEntriesIntoWorkspace(archiveName = null, rawEntries = entryMap)
+                    merged.onFailure { err ->
+                        _uiState.update {
+                            it.copy(isLoading = false, errorMessage = err.message ?: "Gagal membaca file impor.")
+                        }
+                        return@onSuccess
+                    }
+                    val (entryMap, archiveName) = merged.getOrThrow()
+                    loadEntriesIntoWorkspace(archiveName = archiveName, rawEntries = entryMap)
                 }
             }.onFailure { err ->
                 _uiState.update {
@@ -740,7 +779,6 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             ?: xmlPaths.firstOrNull { workspaceKinds[it] == TargetFileCatalog.TargetKind.WEATHER }
             ?: xmlPaths.first()
 
-        workspaceActivePathRef = initialPath
         val coverage = TargetFileCatalog.computeCoverage(xmlPaths)
         val ok = loadBytesInternal(
             bytes = workspaceCurrentBytes[initialPath]!!,
@@ -751,6 +789,10 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
             else "Multi-XML (${coverage.totalMatched}/21 target)",
             initialSlot = 8,
         )
+        // Never bind the active path to an engine that failed to load. Otherwise the old
+        // engine could flush its bytes into the new workspace file on the next edit.
+        workspaceActivePathRef = if (ok) initialPath else null
+        if (!ok) engine = null
         _uiState.update {
             it.copy(
                 hasWritableSourceUri = false,
@@ -758,11 +800,15 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
                 hasAutoBackup = false,
                 activePresetGradeId = null,
                 workspaceFiles = buildWorkspaceFileItems(),
-                workspaceActivePath = initialPath,
+                workspaceActivePath = if (ok) initialPath else null,
                 workspaceArchiveName = archiveName,
                 workspaceWeatherMatched = coverage.weatherMatched,
                 workspaceModifierMatched = coverage.modifierMatched,
                 workspaceMissingTargets = coverage.missingFiles,
+                parameters = if (ok) it.parameters else emptyList(),
+                colorGroups = if (ok) it.colorGroups else emptyList(),
+                previewScene = if (ok) it.previewScene else null,
+                originalPreviewScene = if (ok) it.originalPreviewScene else null,
                 statusMessage = if (ok) {
                     "Dimuat ${xmlPaths.size} XML (${coverage.weatherMatched}/17 Weather • ${coverage.modifierMatched}/4 Modifier)"
                 } else it.statusMessage,
@@ -1033,7 +1079,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun undo() {
         if (restoreWorkspaceBatch(false)) return
-        val cmd = engine?.undo() ?: return
+        val cmd = engine?.undo()
+        if (cmd == null) {
+            syncStateFromEngine()
+            return
+        }
         syncStateFromEngine(status = "Undo: ${cmd.label}")
         flushActiveEngineToWorkspace()
         persistSessionAsync()
@@ -1042,7 +1092,11 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun redo() {
         if (restoreWorkspaceBatch(true)) return
-        val cmd = engine?.redo() ?: return
+        val cmd = engine?.redo()
+        if (cmd == null) {
+            syncStateFromEngine()
+            return
+        }
         syncStateFromEngine(status = "Redo: ${cmd.label}")
         flushActiveEngineToWorkspace()
         persistSessionAsync()
@@ -1505,7 +1559,7 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
                 if (!hasBackedUpCurrentUri) {
                     val backupBytes = e.originalBytes
-                    val backupName = "backup_${_uiState.value.filename}"
+                    val backupName = safeBackupName(_uiState.value.filename)
                     File(backupDir, backupName).writeBytes(backupBytes)
                     hasBackedUpCurrentUri = true
                 }
@@ -1682,6 +1736,16 @@ class TimecycleViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         private const val MAX_FILE_BYTES = 96 * 1024 * 1024
+
+        private fun safeBackupName(filename: String): String {
+            val base = TargetFileCatalog.baseName(filename)
+            val cleaned = base
+                .map { ch -> if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') ch else '_' }
+                .joinToString("")
+                .trim('.')
+            val safe = cleaned.ifEmpty { "timecycle.xml" }.take(120)
+            return "backup_$safe"
+        }
 
         private fun looksLikeRpf7(bytes: ByteArray): Boolean {
             if (bytes.size < 4) return false
