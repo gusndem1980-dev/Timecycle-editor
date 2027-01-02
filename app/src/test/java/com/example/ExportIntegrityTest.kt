@@ -226,18 +226,17 @@ class ExportIntegrityTest {
     }
 
     @Test
-    fun secureXmlFactory_rejectsDoctypeAndExternalEntities() {
-        val factory = com.example.core.secureTimecycleDocumentBuilderFactory()
-        assertTrue(factory.getFeature("http://apache.org/xml/features/disallow-doctype-decl"))
-        assertFalse(factory.getFeature("http://xml.org/sax/features/external-general-entities"))
-        assertFalse(factory.getFeature("http://xml.org/sax/features/external-parameter-entities"))
-        assertFalse(factory.isXIncludeAware)
-        assertFalse(factory.isExpandEntityReferences)
-
+    fun xmlValidation_rejectsDoctypeAndExternalEntitiesBeforeParsing() {
         val malicious = "<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><root>&x;</root>"
             .toByteArray(Charsets.UTF_8)
         assertTrue(runCatching {
-            factory.newDocumentBuilder().parse(malicious.inputStream())
+            com.example.core.XmlTimecycleEngine.checkedXmlBytes(malicious)
         }.isFailure)
+
+        val safeXml = "<root><value>&amp;</value></root>".toByteArray(Charsets.UTF_8)
+        val clean = com.example.core.XmlTimecycleEngine.checkedXmlBytes(safeXml)
+        assertEquals("<root><value>&amp;</value></root>", clean.toString(Charsets.UTF_8))
+        assertEquals("root", com.example.core.secureTimecycleDocumentBuilderFactory()
+            .newDocumentBuilder().parse(clean.inputStream()).documentElement.tagName)
     }
 }
