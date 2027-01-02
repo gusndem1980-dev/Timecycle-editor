@@ -30,8 +30,7 @@ object GlobalBatch {
 
     private fun validate(bytes: ByteArray): String {
         val clean = XmlTimecycleEngine.checkedXmlBytes(bytes)
-        return DocumentBuilderFactory.newInstance()
-            .apply { isExpandEntityReferences = false }
+        return secureTimecycleDocumentBuilderFactory()
             .newDocumentBuilder()
             .parse(ByteArrayInputStream(clean))
             .documentElement.tagName
