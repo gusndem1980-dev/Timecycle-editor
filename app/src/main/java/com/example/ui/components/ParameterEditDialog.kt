@@ -111,6 +111,17 @@ fun ParameterEditSheet(
                         if (english) "Meaning has not been identified. Change cautiously and test in game."
                         else "Arti belum teridentifikasi. Ubah secara hati-hati dan uji di game."
                     } else if (english) explanation.english else explanation.indonesian)
+                    if (explanation != null) {
+                        Text(
+                            text = when (explanation.meaningConfidence) {
+                                "unknown" -> if (english) "Meaning not identified" else "Arti belum teridentifikasi"
+                                else -> if (english) "Technical interpretation; not an official Rockstar definition"
+                                    else "Interpretasi teknis; bukan definisi resmi Rockstar"
+                            },
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                     if (explanation?.performanceWarning == true) {
                         Text(stringResource(R.string.performance_warning_body), color = SunsetAmber)
                     }
