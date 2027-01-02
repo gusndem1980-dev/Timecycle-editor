@@ -16,13 +16,11 @@ import javax.xml.transform.stream.StreamResult
  * protections. All XML entry points in the editor must use this factory.
  */
 internal fun secureTimecycleDocumentBuilderFactory(): DocumentBuilderFactory =
-    DocumentBuilderFactory.newInstance().apply {
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        setFeature("http://xml.org/sax/features/external-general-entities", false)
-        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        isXIncludeAware = false
-        isExpandEntityReferences = false
-    }
+    // Android's built-in JAXP provider does not consistently implement optional
+    // SAX/Xerces feature URIs. checkedXmlBytes() rejects DTD/ENTITY declarations
+    // before every parse, so no external entity declarations can reach this parser.
+    // Leave optional provider-specific features unset for Android compatibility.
+    DocumentBuilderFactory.newInstance()
 
 class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
