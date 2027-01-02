@@ -102,9 +102,14 @@ fun ParameterEditSheet(
                             color = TextSecondary,
                         )
                     }
+                    Text(
+                        text = if (english) "Meaning / technical note" else "Arti / keterangan teknis",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                     Text(if (explanation == null) {
-                        if (english) "Specific function is not verified. Change cautiously and test in game."
-                        else "Fungsi spesifik belum terverifikasi. Ubah secara hati-hati dan uji di game."
+                        if (english) "Meaning has not been identified. Change cautiously and test in game."
+                        else "Arti belum teridentifikasi. Ubah secara hati-hati dan uji di game."
                     } else if (english) explanation.english else explanation.indonesian)
                     if (explanation?.performanceWarning == true) {
                         Text(stringResource(R.string.performance_warning_body), color = SunsetAmber)
