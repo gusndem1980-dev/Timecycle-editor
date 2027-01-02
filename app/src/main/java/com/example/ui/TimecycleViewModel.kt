@@ -130,7 +130,10 @@ data class TimecycleUiState(
                     (!onlyModified || cg.isModified) &&
                     (q.isEmpty() || cg.displayLabel.contains(q, ignoreCase = true) ||
                         cg.baseName.contains(q, ignoreCase = true) ||
-                        cg.group.contains(q, ignoreCase = true))
+                        cg.group.contains(q, ignoreCase = true) ||
+                        ParameterEncyclopedia.lookupColor(cg.baseName)?.let { exp ->
+                            exp.english.contains(q, ignoreCase = true) || exp.indonesian.contains(q, ignoreCase = true)
+                        } == true)
             }
         }
 

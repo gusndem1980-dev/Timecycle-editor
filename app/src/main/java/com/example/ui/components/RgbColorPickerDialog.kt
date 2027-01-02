@@ -58,10 +58,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.ColorMath
 import com.example.core.GtaTimeSlots
+import com.example.core.ParameterEncyclopedia
 import com.example.core.RgbColorGroup
 import com.example.ui.theme.ElevatedControl
 import com.example.ui.theme.GunmetalCard
@@ -174,6 +176,15 @@ fun RgbColorPickerSheet(
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
                         color = TextSecondary,
                     )
+                    ParameterEncyclopedia.lookupColor(colorGroup.baseName)?.let { explanation ->
+                        val english = LocalConfiguration.current.locales[0].language == "en"
+                        Text(
+                            text = if (english) explanation.english else explanation.indonesian,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onDismiss,

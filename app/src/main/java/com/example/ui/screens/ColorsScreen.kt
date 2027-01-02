@@ -43,12 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.ColorMath
 import com.example.core.GtaTimeSlots
 import com.example.core.ParameterCategory
+import com.example.core.ParameterEncyclopedia
 import com.example.core.RgbColorGroup
 import com.example.ui.TimecycleUiState
 import com.example.ui.theme.ElevatedControl
@@ -196,6 +198,8 @@ private fun ColorGroupCard(
     onTapPick: () -> Unit,
     onToggleSelect: () -> Unit,
 ) {
+    val english = LocalConfiguration.current.locales[0].language == "en"
+    val explanation = ParameterEncyclopedia.lookupColor(colorGroup.baseName)
     val activeColor by animateColorAsState(colorGroup.colorAt(activeSlotIndex), tween(240), label = "cg_col")
     val beforeColor = colorGroup.initialColorAt(activeSlotIndex)
     val (rr, gg, bb) = colorGroup.rgbAt(activeSlotIndex)
@@ -279,6 +283,16 @@ private fun ColorGroupCard(
                         color = TextSecondary,
                         maxLines = 1,
                     )
+                    if (explanation != null) {
+                        Text(
+                            text = if (english) explanation.english else explanation.indonesian,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleSelect) {
                     Icon(

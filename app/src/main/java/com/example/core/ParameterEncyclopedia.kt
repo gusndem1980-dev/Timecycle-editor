@@ -474,6 +474,27 @@ object ParameterEncyclopedia {
 
     fun lookup(tag: String): ParameterExplanation? = entries[tag.lowercase()]
 
+    private val enChannelPrefix = Regex("^(?:Red|Green|Blue|Alpha) channel of (.+)$")
+    private val idChannelPrefix = Regex("^Kanal (?:merah|hijau|biru|alpha) (?:dari )?(.+)$")
+
+    /**
+     * Meaning for an RGB colour group. Falls back to the red channel entry
+     * when only the per-channel tags are documented, then rewrites the
+     * channel wording so it describes the whole colour.
+     */
+    fun lookupColor(baseName: String, sampleTag: String? = null): ParameterExplanation? {
+        val candidates = listOf(baseName, sampleTag, "${baseName}_r", "${baseName}_red")
+        val base = candidates.firstNotNullOfOrNull { tag -> tag?.let { lookup(it) } } ?: return null
+        val english = enChannelPrefix.replace(base.english) { m ->
+            "RGB colour: " + m.groupValues[1].replaceFirstChar { it.uppercase() }
+        }
+        val indonesian = idChannelPrefix.replace(base.indonesian) { m ->
+            "Warna RGB: " + m.groupValues[1]
+        }
+        if (english == base.english && indonesian == base.indonesian) return base
+        return base.copy(english = english, indonesian = indonesian)
+    }
+
     val size: Int get() = entries.size
     val tags: Set<String> get() = entries.keys
 }
