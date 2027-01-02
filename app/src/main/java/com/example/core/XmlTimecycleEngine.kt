@@ -17,7 +17,6 @@ import javax.xml.transform.stream.StreamResult
  */
 internal fun secureTimecycleDocumentBuilderFactory(): DocumentBuilderFactory =
     DocumentBuilderFactory.newInstance().apply {
-        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         setFeature("http://xml.org/sax/features/external-general-entities", false)
         setFeature("http://xml.org/sax/features/external-parameter-entities", false)
