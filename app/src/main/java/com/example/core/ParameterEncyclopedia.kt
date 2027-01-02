@@ -5,6 +5,8 @@ data class ParameterExplanation(
     val indonesian: String,
     val performanceWarning: Boolean = false,
     val range: String? = null,
+    /** inferred = based on parameter naming/reference patterns; unknown = not identified */
+    val meaningConfidence: String = "inferred",
 )
 
 /**
@@ -484,6 +486,7 @@ object ParameterEncyclopedia {
         return ParameterExplanation(
             english = "Meaning not yet identified for this parameter.",
             indonesian = "Arti parameter ini belum berhasil diidentifikasi.",
+            meaningConfidence = "unknown",
         )
     }
 
