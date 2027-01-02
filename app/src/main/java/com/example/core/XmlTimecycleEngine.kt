@@ -10,6 +10,23 @@ import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
 
+
+/**
+ * Create an XML parser that fails closed if the platform cannot enforce the required
+ * protections. All XML entry points in the editor must use this factory.
+ */
+internal fun secureTimecycleDocumentBuilderFactory(): DocumentBuilderFactory =
+    DocumentBuilderFactory.newInstance().apply {
+        setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
+        setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+    }
+
 class XmlTimecycleEngine(val originalBytes: ByteArray) {
 
     private data class MutableParam(
@@ -25,18 +42,8 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
         val hasPlaceholder: Boolean,
     )
 
-    private val document: Document = DocumentBuilderFactory.newInstance().apply {
-        try {
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        } catch (_: Exception) {
-        }
-        try {
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        } catch (_: Exception) {
-        }
-        isExpandEntityReferences = false
-    }.newDocumentBuilder().parse(ByteArrayInputStream(checkedXmlBytes(originalBytes)))
+    private val document: Document = secureTimecycleDocumentBuilderFactory()
+        .newDocumentBuilder().parse(ByteArrayInputStream(checkedXmlBytes(originalBytes)))
 
     private val paramList = mutableListOf<MutableParam>()
     private val paramById = LinkedHashMap<String, MutableParam>()
@@ -639,7 +646,12 @@ class XmlTimecycleEngine(val originalBytes: ByteArray) {
     fun exportBytes(): ByteArray {
         cachedExport?.let { return it.copyOf() }
         val out = ByteArrayOutputStream()
-        val transformer = TransformerFactory.newInstance().newTransformer().apply {
+        val transformerFactory = TransformerFactory.newInstance().apply {
+            setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
+            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "")
+        }
+        val transformer = transformerFactory.newTransformer().apply {
             setOutputProperty(OutputKeys.ENCODING, "UTF-8")
             // Preserve original file indentation/whitespace (prevents double blank lines on large GTA V XMLs)
             setOutputProperty(OutputKeys.INDENT, "no")
