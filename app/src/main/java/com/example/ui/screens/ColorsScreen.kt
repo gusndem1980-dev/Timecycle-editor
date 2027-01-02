@@ -292,6 +292,12 @@ private fun ColorGroupCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp),
                         )
+                        Text(
+                            text = if (english) "Technical interpretation" else "Interpretasi teknis",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary.copy(alpha = 0.65f),
+                            maxLines = 1,
+                        )
                     }
                 }
                 IconButton(onClick = onToggleSelect) {
