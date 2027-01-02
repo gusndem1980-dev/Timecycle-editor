@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.core.ParameterEncyclopedia
+import com.example.core.ArchiveParameterCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -10,8 +11,8 @@ class ParameterEncyclopediaTest {
     fun parameterDescriptionsAreMinimal() {
         val explanation = ParameterEncyclopedia.lookup("fog_density")
         assertNotNull(explanation)
-        assertEquals("Technical parameter.", explanation!!.english)
-        assertEquals("Parameter teknis.", explanation.indonesian)
+        assertEquals("Atmosphere parameter.", explanation!!.english)
+        assertEquals("Parameter atmosfer.", explanation.indonesian)
     }
 
     @Test
@@ -28,5 +29,20 @@ class ParameterEncyclopediaTest {
         assertNotNull(explanation)
         assertEquals("0.0 - 10.0", explanation!!.range)
         assertEquals(true, explanation.performanceWarning)
+    }
+
+    @Test
+    fun archiveInventoryCoversAllExtractedXmlParameters() {
+        assertEquals(434, ArchiveParameterCatalog.tags.size)
+        assertNotNull(ParameterEncyclopedia.lookup("hh_tex1UFrequency"))
+        assertNotNull(ParameterEncyclopedia.lookup("postfx_tonemap_filmic_a"))
+    }
+
+    @Test
+    fun postFxColorGroupsAreIdentifiedAsColorGrading() {
+        val explanation = ParameterEncyclopedia.lookupColor("postfx_correct_col")
+        assertNotNull(explanation)
+        assertEquals("Color grading group.", explanation!!.english)
+        assertEquals("Kelompok color grading.", explanation.indonesian)
     }
 }
