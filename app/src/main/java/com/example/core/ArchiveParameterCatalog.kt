@@ -18,16 +18,23 @@ Lensflare_visibility,artificial_int_ambient_multiplier,blur_vignetting_intensity
 
     fun isColorGrading(tag: String): Boolean {
         val key = tag.lowercase()
-        return key.startsWith("postfx_") || key.startsWith("nv_") ||
-            key.contains("col_") || key.endsWith("_col_r") ||
-            key.endsWith("_col_g") || key.endsWith("_col_b")
+        return key.startsWith("nv_") || key == "temperature" ||
+            key.startsWith("postfx_correct_col_") ||
+            key.startsWith("postfx_desaturation") ||
+            key.startsWith("postfx_exposure") ||
+            key.startsWith("postfx_grad_") ||
+            key.startsWith("postfx_shift_") ||
+            key.startsWith("postfx_tonemap_") ||
+            key.startsWith("postfx_vignetting_")
     }
 
     fun category(tag: String): Pair<String, String> {
         val key = tag.lowercase()
         return when {
-            key.startsWith("postfx_") || key.startsWith("nv_") ->
+            isColorGrading(key) ->
                 "Color grading parameter." to "Parameter color grading."
+            key.startsWith("postfx_") ->
+                "Post-processing parameter." to "Parameter post-processing."
             key.startsWith("fog") ->
                 "Atmosphere parameter." to "Parameter atmosfer."
             key.startsWith("sky") || key.startsWith("cloud") ->
