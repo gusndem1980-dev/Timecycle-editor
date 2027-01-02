@@ -479,33 +479,35 @@ object ParameterEncyclopedia {
     fun lookup(tag: String): ParameterExplanation? {
         val key = tag.trim()
         val entry = entries.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
-        if (entry == null && !ArchiveParameterCatalog.contains(key)) return null
-        val labels = ArchiveParameterCatalog.category(key)
+        if (entry != null) return entry
+        if (!ArchiveParameterCatalog.contains(key)) return null
         return ParameterExplanation(
-            english = labels.first,
-            indonesian = labels.second,
-            performanceWarning = entry?.performanceWarning ?: false,
-            range = entry?.range,
+            english = "Meaning not yet identified for this parameter.",
+            indonesian = "Arti parameter ini belum berhasil diidentifikasi.",
         )
     }
 
-    private val enChannelPrefix = Regex("^(?:Red|Green|Blue|Alpha) channel of (.+)$")
-    private val idChannelPrefix = Regex("^Kanal (?:merah|hijau|biru|alpha) (?:dari )?(.+)$")
-
     /**
-     * Meaning for an RGB colour group. Falls back to the red channel entry
-     * when only the per-channel tags are documented, then rewrites the
-     * channel wording so it describes the whole colour.
+     * Returns a whole-group meaning for RGB cards, rather than exposing only
+     * the meaning of one individual R/G/B channel.
      */
     fun lookupColor(baseName: String, sampleTag: String? = null): ParameterExplanation? {
-        val candidates = listOf(baseName, sampleTag, "${baseName}_r", "${baseName}_red")
-        val base = candidates.firstNotNullOfOrNull { tag -> tag?.let { lookup(it) } } ?: return null
-        // Keep the visible hint minimal, while identifying grading controls
-        // separately from ordinary environmental RGB groups.
-        val grading = candidates.filterNotNull().any { ArchiveParameterCatalog.isColorGrading(it) }
-        return base.copy(
-            english = if (grading) "Color grading group." else "Colour group.",
-            indonesian = if (grading) "Kelompok color grading." else "Kelompok warna.",
+        ParameterMeaningCatalog.colorDescription(baseName)?.let { meaning ->
+            return ParameterExplanation(
+                english = meaning.first,
+                indonesian = meaning.second,
+            )
+        }
+
+        val candidates = listOf(baseName, sampleTag, "${baseName}_r", "${baseName}_g", "${baseName}_b", "${baseName}_a")
+        val base = candidates.firstNotNullOfOrNull { tag -> tag?.let { lookup(it) } }
+            ?: return null
+        val label = baseName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        return ParameterExplanation(
+            english = "RGB colour group associated with $label.",
+            indonesian = "Kelompok warna RGB yang berkaitan dengan $label.",
+            performanceWarning = base.performanceWarning,
+            range = base.range,
         )
     }
 
