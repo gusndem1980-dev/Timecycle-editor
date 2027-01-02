@@ -4,6 +4,7 @@ import com.example.core.ParameterEncyclopedia
 import com.example.core.ArchiveParameterCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParameterEncyclopediaTest {
@@ -11,16 +12,16 @@ class ParameterEncyclopediaTest {
     fun parameterDescriptionsAreMinimal() {
         val explanation = ParameterEncyclopedia.lookup("fog_density")
         assertNotNull(explanation)
-        assertEquals("Atmosphere parameter.", explanation!!.english)
-        assertEquals("Parameter atmosfer.", explanation.indonesian)
+        assertEquals("Thickness/opacity of distance fog.", explanation!!.english)
+        assertTrue(explanation.indonesian.contains("Kepadatan kabut"))
     }
 
     @Test
     fun colorDescriptionsAreMinimal() {
         val explanation = ParameterEncyclopedia.lookupColor("sky_zenith_col")
         assertNotNull(explanation)
-        assertEquals("Colour group.", explanation!!.english)
-        assertEquals("Kelompok warna.", explanation.indonesian)
+        assertEquals("Colour at the sky zenith (the point directly overhead).", explanation!!.english)
+        assertEquals("Warna langit pada titik zenit, yaitu bagian langit tepat di atas pengamat.", explanation.indonesian)
     }
 
     @Test
@@ -42,8 +43,28 @@ class ParameterEncyclopediaTest {
     fun postFxColorGroupsAreIdentifiedAsColorGrading() {
         val explanation = ParameterEncyclopedia.lookupColor("postfx_correct_col")
         assertNotNull(explanation)
-        assertEquals("Color grading group.", explanation!!.english)
-        assertEquals("Kelompok color grading.", explanation.indonesian)
+        assertEquals("RGB colour tint used by the post-processing colour-correction stage.", explanation!!.english)
+        assertEquals("Warna tint RGB yang digunakan pada tahap koreksi warna post-processing.", explanation.indonesian)
+    }
+
+    @Test
+    fun allArchiveParametersHaveAnEncyclopediaEntry() {
+        assertEquals(434, ArchiveParameterCatalog.tags.size)
+        ArchiveParameterCatalog.tags.forEach { tag ->
+            assertNotNull("Missing encyclopedia entry: $tag", ParameterEncyclopedia.lookup(tag))
+        }
+    }
+
+    @Test
+    fun additionalColorGroupsHaveSpecificMeanings() {
+        assertEquals(
+            "Sky colour on the eastern side of the horizon.",
+            ParameterEncyclopedia.lookupColor("sky_azimuth_east_col")!!.english,
+        )
+        assertEquals(
+            "Colour used at the top region of the post-processing colour gradient.",
+            ParameterEncyclopedia.lookupColor("postfx_grad_top_col")!!.english,
+        )
     }
 
     @Test
