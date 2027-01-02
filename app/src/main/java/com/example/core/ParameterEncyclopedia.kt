@@ -477,10 +477,15 @@ object ParameterEncyclopedia {
      * notes remain available to maintainers, while the UI only exposes a neutral label.
      */
     fun lookup(tag: String): ParameterExplanation? {
-        val entry = entries[tag.lowercase()] ?: return null
-        return entry.copy(
-            english = "Technical parameter.",
-            indonesian = "Parameter teknis.",
+        val key = tag.trim()
+        val entry = entries.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
+        if (entry == null && !ArchiveParameterCatalog.contains(key)) return null
+        val labels = ArchiveParameterCatalog.category(key)
+        return ParameterExplanation(
+            english = labels.first,
+            indonesian = labels.second,
+            performanceWarning = entry?.performanceWarning ?: false,
+            range = entry?.range,
         )
     }
 
@@ -495,14 +500,15 @@ object ParameterEncyclopedia {
     fun lookupColor(baseName: String, sampleTag: String? = null): ParameterExplanation? {
         val candidates = listOf(baseName, sampleTag, "${baseName}_r", "${baseName}_red")
         val base = candidates.firstNotNullOfOrNull { tag -> tag?.let { lookup(it) } } ?: return null
-        // Keep colour encyclopedia hints deliberately brief as well; do not expose
-        // the underlying channel purpose or visual effect in the public UI.
+        // Keep the visible hint minimal, while identifying grading controls
+        // separately from ordinary environmental RGB groups.
+        val grading = candidates.filterNotNull().any { ArchiveParameterCatalog.isColorGrading(it) }
         return base.copy(
-            english = "Colour group.",
-            indonesian = "Kelompok warna.",
+            english = if (grading) "Color grading group." else "Colour group.",
+            indonesian = if (grading) "Kelompok color grading." else "Kelompok warna.",
         )
     }
 
-    val size: Int get() = entries.size
-    val tags: Set<String> get() = entries.keys
+    val size: Int get() = (entries.keys + ArchiveParameterCatalog.tags).size
+    val tags: Set<String> get() = entries.keys + ArchiveParameterCatalog.tags
 }
