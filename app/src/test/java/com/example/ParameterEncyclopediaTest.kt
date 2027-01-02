@@ -45,4 +45,11 @@ class ParameterEncyclopediaTest {
         assertEquals("Color grading group.", explanation!!.english)
         assertEquals("Kelompok color grading.", explanation.indonesian)
     }
+
+    @Test
+    fun nonGradingPostFxIsKeptSeparate() {
+        val explanation = ParameterEncyclopedia.lookup("postfx_noise")
+        assertNotNull(explanation)
+        assertEquals("Post-processing parameter.", explanation!!.english)
+    }
 }
